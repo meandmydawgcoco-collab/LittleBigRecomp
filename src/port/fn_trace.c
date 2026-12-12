@@ -42,11 +42,19 @@ __attribute__((constructor)) static void fn_probe_init(void)
 
 /* FN_TRACE_AT=<sec>: after that many seconds, write every thread's last 64K
  * function entries to fntrace_<tid>.txt (and a 48-entry tail to stderr). */
+#ifdef _WIN32
+#include <windows.h>
+#define TIMER_RESULT DWORD WINAPI
+#define TIMER_SLEEP(s) Sleep((s) * 1000u)
+#else
 #include <pthread.h>
 #include <unistd.h>
-static void* fn_trace_timer(void* arg)
+#define TIMER_RESULT void*
+#define TIMER_SLEEP(s) sleep(s)
+#endif
+static TIMER_RESULT fn_trace_timer(void* arg)
 {
-    sleep((unsigned)(uintptr_t)arg);
+    TIMER_SLEEP((unsigned)(uintptr_t)arg);
     for (unsigned t = 1; t < 64; t++) {
         if (!g_fn_trace_pos[t] && !g_fn_trace[t][65535]) continue;
         fn_trace_dump(t, 48);
@@ -58,6 +66,10 @@ __attribute__((constructor)) static void fn_trace_timer_init(void)
 {
     const char* e = getenv("FN_TRACE_AT");
     if (!e) return;
+#ifdef _WIN32
+    CreateThread(0, 0, fn_trace_timer, (void*)(uintptr_t)atoi(e), 0, 0);
+#else
     pthread_t th;
     pthread_create(&th, 0, fn_trace_timer, (void*)(uintptr_t)atoi(e));
+#endif
 }

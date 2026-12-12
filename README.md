@@ -1,14 +1,15 @@
 # LittleBigRecomp
 
 A static recompilation of **LittleBigPlanet** (PS3, BCES00141, disc v02.00) to a
-native macOS arm64 executable. The game's PowerPC code is lifted to C++ ahead of
+native macOS arm64 or Windows x86_64 executable. The game's PowerPC code is lifted to C++ ahead of
 time, and so is every SPU program it runs (FMOD, Bink, the WWS physics/job
 manager policy module and its 43 job modules, a voice-codec job). Everything is
 linked against the [ps3recomp](https://github.com/sp00nznet/ps3recomp) runtime,
 a git submodule in `ps3recomp/` tracking the `lbp` branch of
 [benjidotsh/ps3recomp](https://github.com/benjidotsh/ps3recomp) (upstream
 `0fe7dbf`, MIT, plus the fixes this port needed). Clone with
-`git clone --recursive`, or run `git submodule update --init`. Rendering goes through Metal.
+`git clone --recursive`, or run `git submodule update --init`. Rendering goes through Metal
+on macOS and Direct3D 12 on Windows.
 
 No game code, assets, keys or game-derived output are in this repository.
 
@@ -25,7 +26,45 @@ clears ignore the scissor. In-level the game holds
 its 30 fps target. FMOD's runtime-relocated DSP plugins run through the SPU
 interpreter.
 
-## Building
+**Windows:** builds and starts, and the renderer, the windowing, the file system
+and the lifted PPU/SPU code paths pass tests with made-up programs. **The game
+itself hasn't been run on Windows yet**: that needs a dump of the disc.
+
+## Building on Windows
+
+Needs [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/)
+(the C++ workload), [LLVM](https://releases.llvm.org) (for clang-cl), CMake, Ninja
+and Python 3.10+ with `pip install -r ps3recomp/requirements.txt`. In a command
+prompt in this folder:
+
+1. Dump **your own disc** and put it in place. `game\EBOOT.elf` is the disc's
+   `EBOOT.BIN` decrypted with your own console's or emulator's files:
+
+   ```bat
+   python tools\extract_iso.py "C:\path\to\your\dump.iso" disc
+   mkdir game
+   copy "C:\path\to\EBOOT.elf" game\EBOOT.elf
+   ```
+
+2. Lift and build. `tools\build.bat` finds Visual Studio and clang-cl itself:
+
+   ```bat
+   python tools\relift.py
+   tools\build.bat
+   ```
+
+3. Run. The PS3 firmware files come from an RPCS3 that has it installed, found in
+   Downloads, Desktop, Documents or `C:\`; otherwise set `PS3_DEV_FLASH`:
+
+   ```bat
+   python tools\run.py
+   python tools\run.py auto 120 boot.log LD_FRAME_DUMP=frames LD_FRAME_DUMP_EVERY=120
+   ```
+
+   The second one runs for 120 seconds, skips the intro movie and keeps a
+   picture of every 120th frame (the folder `frames` has to exist).
+
+## Building on macOS
 
 Needs Xcode clang, CMake, Ninja, Python 3.10+ with `pip install -r ps3recomp/requirements.txt`,
 and SDL2 (`brew install sdl2`).

@@ -5,7 +5,7 @@ import glob, re, sys
 d = sys.argv[1] if len(sys.argv) > 1 else "src/recomp"
 pat = re.compile(r"^(void (func_[0-9A-F]{8})\(ppu_context\* ctx\) \{)$", re.M)
 for f in sorted(glob.glob(d + "/ppu_recomp_[0-9]*.cpp")):
-    s = open(f).read()
+    s = open(f, encoding="utf-8").read()
     if "PPU_FN_ENTER" in s:
         continue
     s = pat.sub(lambda m: f"{m.group(1)} PPU_FN_ENTER(ctx, 0x{m.group(2)[5:]}u);", s)
@@ -21,4 +21,4 @@ for f in sorted(glob.glob(d + "/ppu_recomp_[0-9]*.cpp")):
                   '#define PPU_FN_ENTER(c, a) g_fn_trace[(c)->thread_id & 63][g_fn_trace_pos[(c)->thread_id & 63]++] = (a); \\\n'
                   '    FnProbeGuard _probe{(c), (a), g_fn_probe[((a) >> 2) & 0x2FFFFF] != 0}; \\\n'
                   '    if (__builtin_expect(_probe.on, 0)) fn_probe_hit((c), (a))\n', 1)
-    open(f, "w").write(s)
+    open(f, "w", encoding="utf-8", newline="\n").write(s)

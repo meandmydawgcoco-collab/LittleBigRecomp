@@ -1,8 +1,8 @@
 # LittleBigRecomp -- LittleBigPlanet (BCES00141, v02.00) statically recompiled
 # onto the ps3recomp runtime (git submodule in ps3recomp/, branch lbp).
 #
-#   tools/relift.sh                     # lift game/EBOOT.elf -> src/recomp, src/gen
-#   cmake -S . -B build -G Ninja && cmake --build build
+#   python tools/relift.py              # lift game/EBOOT.elf -> src/recomp, src/gen
+#   cmake -S . -B build -G Ninja && cmake --build build        (Windows: tools\build.bat)
 #   ./build/LittleBigRecomp vfs/PS3_GAME/USRDIR/EBOOT.elf
 cmake_minimum_required(VERSION 3.20)
 
@@ -26,7 +26,7 @@ if(SPU_SOURCES)
 endif()
 file(GLOB PORT_SOURCES   "src/port/*.cpp" "src/port/*.c")
 if(NOT RECOMP_SOURCES)
-    message(FATAL_ERROR "src/recomp/ is empty -- run tools/relift.sh first")
+    message(FATAL_ERROR "src/recomp/ is empty -- run tools/relift.py first")
 endif()
 
 add_executable(LittleBigRecomp
@@ -54,9 +54,30 @@ target_include_directories(LittleBigRecomp PRIVATE
 target_link_libraries(LittleBigRecomp PRIVATE ps3recomp_runtime)
 set_target_properties(LittleBigRecomp PROPERTIES LINKER_LANGUAGE CXX)
 
+if(WIN32)
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        message(FATAL_ERROR "The lifted code needs clang-cl: use tools\\build.bat, or add "
+            "-DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl")
+    endif()
+    # dbghelp names crash addresses, winmm is the 1 ms timer, the rest is the
+    # window and the Direct3D 12 renderer.
+    target_link_libraries(LittleBigRecomp PRIVATE
+        dbghelp user32 gdi32 winmm d3d12 dxgi d3dcompiler dxguid uuid ws2_32 ole32 bcrypt)
+    # Every guest call is a host call, and the guest's main thread runs on the
+    # program's own: the same 512 MB of stack it gets on macOS. It's reserved,
+    # not used, until the calls go that deep.
+    target_link_options(LittleBigRecomp PRIVATE /STACK:536870912 /DEBUG)
+    target_compile_definitions(LittleBigRecomp PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
+endif()
+
 # Lifted code type-puns guest memory, relies on wrapping signed arithmetic and
-# must not grow FMAs the PPU did not have.
-target_compile_options(LittleBigRecomp PRIVATE -fno-strict-aliasing -fwrapv -ffp-contract=off)
+# must not grow FMAs the PPU did not have. clang-cl takes clang's own options
+# after /clang:, and drops the ones it doesn't know with only a warning.
+set(LIFT_OPTIONS -fno-strict-aliasing -fwrapv -ffp-contract=off)
+if(MSVC)
+    list(TRANSFORM LIFT_OPTIONS PREPEND "/clang:")
+endif()
+target_compile_options(LittleBigRecomp PRIVATE ${LIFT_OPTIONS})
 set_source_files_properties(${RECOMP_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
 if(SPU_SOURCES)
     set_source_files_properties(${SPU_SOURCES} PROPERTIES
