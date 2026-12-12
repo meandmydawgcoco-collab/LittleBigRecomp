@@ -66,9 +66,17 @@ def environment():
     # LBP runs even single-player as a local network session over loopback
     # sockets; the offline libnet model leaves those calls unanswered.
     env.setdefault("PS3_NET_SOCKETS", "1")
+    # The frame limiter keeps time in float32: counted from the computer's own
+    # start, a few days of uptime make it stutter. A console is freshly on.
+    env.setdefault("PS3_CLOCK_BOOT_S", "30")
     if WINDOWS:
-        # the Direct3D 12 engine that runs the title's own shaders
-        env.setdefault("RSX_LIVE_DRAW", "1")
+        # Vulkan runs the title's own shaders on the draw engine the Mac version
+        # uses; PS3RECOMP_RSX_BACKEND=d3d12 picks the Direct3D 12 one instead.
+        if env.get("PS3RECOMP_RSX_BACKEND") == "d3d12":
+            env.setdefault("RSX_LIVE_DRAW", "1")
+        for name in ("PS3RECOMP_VK_GUEST_PROGRAMS", "PS3RECOMP_VK_WINDOW",
+                     "PS3RECOMP_VK_DIRECT_PRESENT", "VK_DRAW_BATCH"):
+            env.setdefault(name, "1")
     return env
 
 

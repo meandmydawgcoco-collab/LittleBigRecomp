@@ -1,5 +1,5 @@
 # LittleBigRecomp -- LittleBigPlanet (BCES00141, v02.00) statically recompiled
-# onto the ps3recomp runtime (git submodule in ps3recomp/, branch lbp).
+# onto the ps3recomp runtime (git submodule in ps3recomp/).
 #
 #   python tools/relift.py              # lift game/EBOOT.elf -> src/recomp, src/gen
 #   cmake -S . -B build -G Ninja && cmake --build build        (Windows: tools\build.bat)
@@ -15,6 +15,26 @@ set(CMAKE_C_STANDARD 17)
 set(CMAKE_CXX_STANDARD 20)
 
 set(PS3RECOMP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ps3recomp")
+
+# Windows renders with Vulkan when LunarG's SDK is there to build with: that
+# is the draw engine the Mac version uses. Without it, Direct3D 12.
+if(WIN32)
+    file(TO_CMAKE_PATH "$ENV{VULKAN_SDK}" VULKAN_SDKS)
+    if(NOT VULKAN_SDKS)
+        file(GLOB VULKAN_SDKS "C:/VulkanSDK/*")
+    endif()
+    if(VULKAN_SDKS)
+        list(SORT VULKAN_SDKS COMPARE NATURAL ORDER DESCENDING)
+        list(GET VULKAN_SDKS 0 VULKAN_SDK_DIR)
+        if(EXISTS "${VULKAN_SDK_DIR}/Include/vulkan/vulkan.h")
+            option(PS3RECOMP_RSX_VULKAN "Build the Vulkan RSX backend" ON)
+            set(PS3RECOMP_VULKAN_INCLUDE_DIR "${VULKAN_SDK_DIR}/Include" CACHE PATH "Vulkan headers")
+        endif()
+    endif()
+    if(NOT PS3RECOMP_RSX_VULKAN)
+        message(STATUS "No Vulkan SDK (https://vulkan.lunarg.com): building with Direct3D 12 only")
+    endif()
+endif()
 add_subdirectory("${PS3RECOMP_DIR}" "${CMAKE_BINARY_DIR}/ps3recomp_sdk" EXCLUDE_FROM_ALL)
 
 file(GLOB RECOMP_SOURCES "src/recomp/*.cpp")

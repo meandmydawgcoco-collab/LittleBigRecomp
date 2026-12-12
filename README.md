@@ -7,9 +7,11 @@ manager policy module and its 43 job modules, a voice-codec job). Everything is
 linked against the [ps3recomp](https://github.com/sp00nznet/ps3recomp) runtime,
 a git submodule in `ps3recomp/` tracking the `lbp` branch of
 [benjidotsh/ps3recomp](https://github.com/benjidotsh/ps3recomp) (upstream
-`0fe7dbf`, MIT, plus the fixes this port needed). Clone with
+`0fe7dbf`, MIT, plus the fixes this port needed). The Windows port is on upstream's
+0.21 branch instead, which has most of those fixes already, plus the rest. Clone with
 `git clone --recursive`, or run `git submodule update --init`. Rendering goes through Metal
-on macOS and Direct3D 12 on Windows.
+on macOS and Vulkan on Windows (Direct3D 12 without the Vulkan SDK), on the same
+draw engine.
 
 No game code, assets, keys or game-derived output are in this repository.
 
@@ -34,7 +36,8 @@ itself hasn't been run on Windows yet**: that needs a dump of the disc.
 
 Needs [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/)
 (the C++ workload), [LLVM](https://releases.llvm.org) (for clang-cl), CMake, Ninja
-and Python 3.10+ with `pip install -r ps3recomp/requirements.txt`. In a command
+and Python 3.10+ with `pip install -r ps3recomp/requirements.txt`, and the
+[Vulkan SDK](https://vulkan.lunarg.com) for the better renderer. In a command
 prompt in this folder:
 
 1. Dump **your own disc** and put it in place. `game\EBOOT.elf` is the disc's
@@ -58,11 +61,12 @@ prompt in this folder:
 
    ```bat
    python tools\run.py
-   python tools\run.py auto 120 boot.log LD_FRAME_DUMP=frames LD_FRAME_DUMP_EVERY=120
+   python tools\run.py auto 120 boot.log PS3RECOMP_VK_DUMP=frame.ppm PS3RECOMP_VK_DUMP_EVERY=120
    ```
 
-   The second one runs for 120 seconds, skips the intro movie and keeps a
-   picture of every 120th frame (the folder `frames` has to exist).
+   The second one runs for 120 seconds, skips the intro movie and
+   writes every 120th frame over `frame.ppm`. `PS3RECOMP_RSX_BACKEND=d3d12` picks
+   the Direct3D 12 renderer.
 
 ## Building on macOS
 

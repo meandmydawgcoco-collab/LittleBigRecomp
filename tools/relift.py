@@ -83,7 +83,7 @@ def lift_spu():
     tool("extract_spu_images.py", EBOOT, "--out", "analysis/spu")
     tool("build_spu_workloads.py", "--images", "analysis/spu", "--lifted", "src/spu_gen",
          "--out", "src/spu_gen/spu_workloads.c", "--register-fn", "lbp_spu_register_all",
-         "--constructor", "--title", "lbp", "--return-entries")
+         "--constructor", "--title", "lbp", "--return-entries", "ALL")
 
     # ---- WWS job-manager SPURS policy module: a raw blob, resident at LS 0xA00
     pm = guest_bytes(0x8C1D00, 11520)
