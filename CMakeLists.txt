@@ -35,6 +35,31 @@ if(WIN32)
         message(STATUS "No Vulkan SDK (https://vulkan.lunarg.com): building with Direct3D 12 only")
     endif()
 endif()
+# x86: AVX2, FMA and BMI2 (any PC processor since about 2015). The SPU's shifts,
+# conversions and floats are a few instructions with them and loops over the
+# lanes without, and a guest fmadd is one instruction instead of a library call.
+option(LBP_X86_V3 "Build for x86-64-v3 processors (AVX2, FMA)" ON)
+if(LBP_X86_V3 AND WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64")
+    add_compile_options("/clang:-march=x86-64-v3" "/clang:-ffp-contract=off")
+    # SPU code runs with the processor rounding toward zero, as the SPU does.
+    add_compile_definitions(SPU_X86_RZ=1)
+endif()
+# Profile-guided build (steps in docs/WINDOWS.md): gen counts what runs while
+# the game is played, use compiles for those counts. The counts are made from
+# the player's own game and stay on the PC, like the lifted code itself.
+set(LBP_PGO "" CACHE STRING "Profile-guided build: empty, gen or use")
+set(LBP_PGO_DATA "" CACHE FILEPATH "The merged counts, for LBP_PGO=use")
+if(LBP_PGO STREQUAL "gen")
+    add_compile_options(-fprofile-generate)
+    add_compile_definitions(LBP_PGO_GEN=1)
+    get_filename_component(_llvm "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    file(GLOB _clang_rt "${_llvm}/../lib/clang/*/lib/windows")
+    add_link_options("/LIBPATH:${_clang_rt}" clang_rt.profile-x86_64.lib)
+elseif(LBP_PGO STREQUAL "use")
+    file(TO_CMAKE_PATH "${LBP_PGO_DATA}" LBP_PGO_DATA)
+    add_compile_options("-fprofile-use=${LBP_PGO_DATA}" -Wno-profile-instr-unprofiled
+        -Wno-profile-instr-out-of-date -Wno-backend-plugin)
+endif()
 add_subdirectory("${PS3RECOMP_DIR}" "${CMAKE_BINARY_DIR}/ps3recomp_sdk" EXCLUDE_FROM_ALL)
 
 file(GLOB RECOMP_SOURCES "src/recomp/*.cpp")
@@ -98,10 +123,35 @@ if(MSVC)
     list(TRANSFORM LIFT_OPTIONS PREPEND "/clang:")
 endif()
 target_compile_options(LittleBigRecomp PRIVATE ${LIFT_OPTIONS})
-set_source_files_properties(${RECOMP_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
+# Guest memory has types of its own in these files (tools/ppu_fast.py), which is
+# what lets registers stay in registers. PPU_FAST_FP: which of two NaNs comes
+# out of an addition makes no difference to this game.
+if(MSVC)
+    set(RECOMP_OPTIONS "-w;/clang:-fstrict-aliasing;/GS-")
+else()
+    set(RECOMP_OPTIONS "-w;-fstrict-aliasing")
+endif()
+set_source_files_properties(${RECOMP_SOURCES} PROPERTIES COMPILE_OPTIONS "${RECOMP_OPTIONS}"
+    COMPILE_DEFINITIONS "PPU_PLAY=1;PPU_FAST_FP=1")
+# Records every function the game enters, for the FN_* diagnostics and the stall
+# reports: a store and an exception scope in each, so not in a build to play.
+option(LBP_FN_TRACE "Record the game's function calls (diagnostics)" OFF)
+if(LBP_FN_TRACE)
+    set_property(SOURCE ${RECOMP_SOURCES} APPEND PROPERTY COMPILE_DEFINITIONS LBP_FN_TRACE=1)
+endif()
 if(SPU_SOURCES)
     set_source_files_properties(${SPU_SOURCES} PROPERTIES
         INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/runtime/spu;${PS3RECOMP_DIR}/include"
-        COMPILE_DEFINITIONS SPU_USE_DISPATCH_MT
+        COMPILE_DEFINITIONS "SPU_USE_DISPATCH_MT;SPU_LS_PROBES=0"
         COMPILE_OPTIONS "-w;-O2")
+endif()
+
+# What a player double-clicks: next to build/, without any of the game's code.
+if(WIN32)
+    enable_language(RC)
+    add_executable(Launcher WIN32 src/launcher/launcher.c src/launcher/launcher.rc)
+    target_compile_definitions(Launcher PRIVATE UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
+    target_link_libraries(Launcher PRIVATE user32)
+    set_target_properties(Launcher PROPERTIES OUTPUT_NAME "Play LittleBigPlanet"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/launcher")
 endif()

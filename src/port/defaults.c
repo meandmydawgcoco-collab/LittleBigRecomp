@@ -1,0 +1,69 @@
+/* How this game wants the runtime set up. A variable that is already set wins.
+ * Before every other constructor, because some read theirs there. */
+#include <stdlib.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+static void use(const char* name, const char* value)
+{
+#ifdef _WIN32
+    /* Not getenv: boot_main.cpp's remembers the first answer it gives. */
+    if (!GetEnvironmentVariableA(name, NULL, 0)) _putenv_s(name, value);
+#else
+    setenv(name, value, 0);
+#endif
+}
+
+#ifndef _WIN32
+__attribute__((constructor(101)))
+#endif
+static void lbp_defaults(void)
+{
+    /* FMOD relocates its codec and DSP plugins into local store at run time; no
+     * static lift can exist for those addresses, so the SPU interpreter runs them. */
+    use("SPU_INTERP_UNLIFTED", "1");
+    /* LBP runs even single-player as a local network session over loopback
+     * sockets; the offline libnet model leaves those calls unanswered. */
+    use("PS3_NET_SOCKETS", "1");
+    /* The frame limiter keeps time in float32: counted from the computer's own
+     * start, a few days of uptime make it stutter. A console is freshly on. */
+    use("PS3_CLOCK_BOOT_S", "30");
+    /* Objects read the scene's depth while they write theirs: one copy of it per
+     * pass looks the same as one per object, at a third of the GPU time. */
+    use("PS3RECOMP_ENG_DEPTH_PER_PASS", "1");
+    /* A flip is shown when the game asks for it; the host's own clock showing the
+     * same picture again only costs time. */
+    use("PS3RECOMP_RSX_SINGLE_PRESENT", "1");
+    /* Each helper thread is woken for its own work only, and as soon as the game
+     * asks, not at the next check a millisecond later. */
+    use("PS3RECOMP_SPURS_WORKER_WAKE", "1");
+    use("PS3RECOMP_SPURS_STORE_WAKE", "1");
+    /* Each helper remembers its own copy engine instead of asking for it, under a
+     * lock shared by all of them, at every transfer: a quarter more frames. */
+    use("SPU_MFC_LOOKUP_CACHE", "1");
+    /* A picture counts as shown once it is, not at the next 60 Hz beat, and the
+     * graphics thread starts when work arrives: the game waits for both, and
+     * leaves that wait out of its own clock. */
+    use("PS3RECOMP_GCM_FLIP_PACING", "adaptive");
+    use("PS3RECOMP_GCM_PPU_PUT_KICK", "1");
+    use("PS3RECOMP_GCM_SPU_PUT_KICK", "1");
+    /* Without this a redirected output gets a line for every wait and event. */
+    use("PS3_VERBOSE", "0");
+#ifdef _WIN32
+    /* Vulkan runs the title's own shaders on the draw engine the Mac version
+     * uses; PS3RECOMP_RSX_BACKEND=d3d12 picks the Direct3D 12 one instead. */
+    const char* backend = getenv("PS3RECOMP_RSX_BACKEND");
+    if (backend && backend[0] == 'd') use("RSX_LIVE_DRAW", "1");
+    use("PS3RECOMP_VK_GUEST_PROGRAMS", "1");
+    use("PS3RECOMP_VK_WINDOW", "1");
+    use("PS3RECOMP_VK_DIRECT_PRESENT", "1");
+    use("VK_DRAW_BATCH", "1");
+#endif
+}
+
+#ifdef _WIN32
+/* Among the C runtime's own start-up calls, which all come before C++'s. */
+static int at_start(void) { lbp_defaults(); return 0; }
+__attribute__((section(".CRT$XIU"), used)) static int (*const s_at_start)(void) = at_start;
+#endif

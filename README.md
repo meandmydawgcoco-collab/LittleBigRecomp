@@ -5,10 +5,10 @@ native macOS arm64 or Windows x86_64 executable. The game's PowerPC code is lift
 time, and so is every SPU program it runs (FMOD, Bink, the WWS physics/job
 manager policy module and its 43 job modules, a voice-codec job). Everything is
 linked against the [ps3recomp](https://github.com/sp00nznet/ps3recomp) runtime,
-a git submodule in `ps3recomp/` tracking the `lbp` branch of
-[benjidotsh/ps3recomp](https://github.com/benjidotsh/ps3recomp) (upstream
-`0fe7dbf`, MIT, plus the fixes this port needed). The Windows port is on upstream's
-0.21 branch instead, which has most of those fixes already, plus the rest. Clone with
+a git submodule in `ps3recomp/`: the `windows-v021` branch of
+[this fork of it](https://github.com/meandmydawgcoco-collab/ps3recomp), upstream's 0.21 (MIT) plus
+the fixes this port needed. benjidotsh's Mac version uses the `lbp` branch of
+[benjidotsh/ps3recomp](https://github.com/benjidotsh/ps3recomp) instead. Clone with
 `git clone --recursive`, or run `git submodule update --init`. Rendering goes through Metal
 on macOS and Vulkan on Windows (Direct3D 12 without the Vulkan SDK), on the same
 draw engine.
@@ -28,9 +28,15 @@ clears ignore the scissor. In-level the game holds
 its 30 fps target. FMOD's runtime-relocated DSP plugins run through the SPU
 interpreter.
 
-**Windows:** builds and starts, and the renderer, the windowing, the file system
-and the lifted PPU/SPU code paths pass tests with made-up programs. **The game
-itself hasn't been run on Windows yet**: that needs a dump of the disc.
+**Windows:** runs from the Pod through the story map into levels, at the console's speed, with
+a settings menu. First Steps has been played from start to scoreboard, its prizes and the next
+level's unlocking saved and loaded again; Get a Grip and The Meerkat Kingdom load and play. Most
+later levels, create mode, online play and a second player are untested. What works, what
+doesn't, how it was made and what was learned: **[docs/WINDOWS.md](docs/WINDOWS.md)**.
+
+This is a fork of [benjidotsh/LittleBigRecomp](https://github.com/benjidotsh/LittleBigRecomp),
+which did the port itself, on the Mac. The fork adds Windows, the speed work, the menu and
+the cheats (`src/port`, `src/launcher`).
 
 ## Building on Windows
 
@@ -68,7 +74,13 @@ prompt in this folder:
    writes every 120th frame over `frame.ppm`. `PS3RECOMP_RSX_BACKEND=d3d12` picks
    the Direct3D 12 renderer.
 
+4. Optional, about a quarter faster: a build from counts of a real run, described in
+   [docs/WINDOWS.md](docs/WINDOWS.md#a-faster-build).
+
 ## Building on macOS
+
+For a Mac, [benjidotsh's original](https://github.com/benjidotsh/LittleBigRecomp) is the one to use:
+this fork's newer runtime hasn't been tried there. The steps are the same.
 
 Needs Xcode clang, CMake, Ninja, Python 3.10+ with `pip install -r ps3recomp/requirements.txt`,
 and SDL2 (`brew install sdl2`).

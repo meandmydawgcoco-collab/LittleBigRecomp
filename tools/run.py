@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WINDOWS = os.name == "nt"
-GAME = ROOT / "build" / ("LittleBigRecomp.exe" if WINDOWS else "LittleBigRecomp")
+GAME = ROOT / os.environ.get("LBP_BUILD", "build") / ("LittleBigRecomp.exe" if WINDOWS else "LittleBigRecomp")
 EBOOT = ROOT / "game" / "EBOOT.elf"
 
 
@@ -60,23 +60,7 @@ def environment():
         else:
             print("No dev_flash found: install the PS3 firmware in RPCS3, or set PS3_DEV_FLASH.",
                   file=sys.stderr)
-    # FMOD relocates its codec/DSP plugins into local store at run time; no
-    # static lift can exist for those addresses, so the SPU interpreter runs them.
-    env.setdefault("SPU_INTERP_UNLIFTED", "1")
-    # LBP runs even single-player as a local network session over loopback
-    # sockets; the offline libnet model leaves those calls unanswered.
-    env.setdefault("PS3_NET_SOCKETS", "1")
-    # The frame limiter keeps time in float32: counted from the computer's own
-    # start, a few days of uptime make it stutter. A console is freshly on.
-    env.setdefault("PS3_CLOCK_BOOT_S", "30")
-    if WINDOWS:
-        # Vulkan runs the title's own shaders on the draw engine the Mac version
-        # uses; PS3RECOMP_RSX_BACKEND=d3d12 picks the Direct3D 12 one instead.
-        if env.get("PS3RECOMP_RSX_BACKEND") == "d3d12":
-            env.setdefault("RSX_LIVE_DRAW", "1")
-        for name in ("PS3RECOMP_VK_GUEST_PROGRAMS", "PS3RECOMP_VK_WINDOW",
-                     "PS3RECOMP_VK_DIRECT_PRESENT", "VK_DRAW_BATCH"):
-            env.setdefault(name, "1")
+    # what the runtime itself needs is in src/port/defaults.c
     return env
 
 

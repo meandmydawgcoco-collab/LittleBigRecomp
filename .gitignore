@@ -18,3 +18,5 @@ run/
 __pycache__/
 gamedata/
 spu_miss/
+settings.ini
+backups/
