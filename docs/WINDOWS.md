@@ -17,14 +17,15 @@ disc BCES00141:
 | Speed | a steady 30 frames a second at 1080p, with room to spare in most scenes (about 41 without the limit); the odd frame takes 50 ms |
 | Sound | music, effects, narrator and films, no clicks in four 72-second recordings |
 | Settings changed while playing | full screen and window, V-Sync, 540p to 4K, filter, picture shape |
+| Community levels | about 61,000 early ones can be looked through, downloaded and played: [LEVELS.md](LEVELS.md) |
 | Save backups | made, and brought back at the next start |
 
 ## What isn't known, or doesn't work
 
 - **Untested:** most later levels, create mode, a second player, and the picture on a TV or other screen.
   The controller was tested through scripted input more than by hand.
-- **Online play and community levels** don't work. The level backups people share come from later
-  versions of the game, in an archive (`FAR4`) this disc's version doesn't know.
+- **Online play** doesn't work. Nor do most community levels from 2009 on, or the level backups people share
+  (`FAR4` archives): they come from later versions of the game than the disc's.
 - **A rare stop at startup.** Three test runs stopped or froze early on. Over 37 starts in a row
   since then had none, and the cause isn't known. Starting again is enough.
 - The "nothing hurts you" cheat hasn't been tried against every hazard, and hiding the score may
@@ -75,6 +76,17 @@ The SPU rounds floats toward zero, so on x86 the threads run with the processor 
 plugins are copied into local store wherever there is room; they are position independent, so
 one lift serves every place (`--reloc`) and the interpreter isn't needed for them.
 
+**Flicker at the start.** The first notice flashed for half a second. The game shows each of those pictures
+twice, and the second time it was already drawing the next one into the same memory. A picture that
+was shown is now not shown again (`rsx_draw_engine_present`).
+
+**A window that isn't 16:9** had black blocks over part of the picture. The bars were made by clearing the
+whole image, and the picture was drawn without waiting for that, so the clear could win. Full screen hid it,
+having no bars. One barrier fixed it.
+
+**Blurred at 150% scaling.** Windows drew the game at 1280x720 and stretched it. The program now says it
+knows the display's scale and gets all 1920x1080 pixels.
+
 **Frame limiter.** It keeps time in 32-bit floats, which stutter once the PC has been on for days.
 `PS3_CLOCK_BOOT_S` starts the guest's clock as on a console just switched on.
 
@@ -97,6 +109,7 @@ The build needs a processor with AVX2 (most since 2015). `-DLBP_X86_V3=OFF` buil
 | `src/port/menu.c`, `settings.c` | the menu and what it remembers (`settings.ini`, not in git) |
 | `src/port/frame_step.c` | frame length, limiter, film pace |
 | `src/port/cheats.cpp` | cheats and the volume sliders |
+| `src/port/community.c` | community levels: list, download, the world they are played in |
 | `src/port/controls.c`, `saves.c` | buttons and dead zones; save backups |
 | `src/port/defaults.c` | what the runtime needs set for this game |
 | `src/launcher` | `Play LittleBigPlanet.exe`: starts the game and says what is missing |

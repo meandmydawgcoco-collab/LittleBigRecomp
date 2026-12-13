@@ -1,5 +1,6 @@
 /* How this game wants the runtime set up. A variable that is already set wins.
  * Before every other constructor, because some read theirs there. */
+#include <stdint.h>
 #include <stdlib.h>
 #ifdef _WIN32
 #include <windows.h>
@@ -64,6 +65,15 @@ static void lbp_defaults(void)
 
 #ifdef _WIN32
 /* Among the C runtime's own start-up calls, which all come before C++'s. */
-static int at_start(void) { lbp_defaults(); return 0; }
+static int at_start(void)
+{
+    lbp_defaults();
+    /* The display's own pixels: otherwise Windows stretches a smaller window on
+     * a display scaled to 150%, and 1080p goes through 720p on its way out. */
+    BOOL (WINAPI *aware)(HANDLE) = (BOOL (WINAPI*)(HANDLE))(void*)
+        GetProcAddress(LoadLibraryA("user32.dll"), "SetProcessDpiAwarenessContext");
+    if (aware) aware((HANDLE)(intptr_t)-4);    /* per monitor, version 2 */
+    return 0;
+}
 __attribute__((section(".CRT$XIU"), used)) static int (*const s_at_start)(void) = at_start;
 #endif

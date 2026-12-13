@@ -88,7 +88,10 @@ int WINAPI wWinMain(HINSTANCE a, HINSTANCE b, PWSTR args, int show)
         return stop(L"The PS3 system files are missing. Install the PS3 firmware in RPCS3 once; this finds it there.");
     HANDLE log = CreateFileW(under(L"run\\last-run.log"), GENERIC_WRITE, FILE_SHARE_READ, &share, CREATE_ALWAYS, 0, NULL);
     swprintf(command, MAX_PATH * 8, L"\"%ls\" \"%ls\" %ls", under(L"build\\LittleBigRecomp.exe"), under(L"game\\EBOOT.elf"), args);
-    const DWORD code = run(command, log);
+    DWORD code;
+    DeleteFileW(under(L"levels\\next.txt"));
+    /* the menu's Levels page leaves this when it closes the game to start it again */
+    do code = run(command, log); while (code < 0xC0000000u && exists(under(L"levels\\next.txt")));
     CloseHandle(log);
     if (code >= 0xC0000000u) {
         swprintf(command, MAX_PATH * 8, L"The game stopped because of an error (%08lX).\n\nYour save is safe as of the last time the game saved. "

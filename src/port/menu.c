@@ -14,6 +14,7 @@
 #include <wchar.h>
 #include <xinput.h>
 #include "saves.h"
+#include "community.h"
 
 /* ---- what is on the menu ------------------------------------------------ */
 
@@ -56,6 +57,7 @@ static void act_defaults(void)
         lbp_setting_set((lbp_setting_id)i, lbp_setting_default((lbp_setting_id)i));
     wcscpy(s_note, L"Every setting is back to how it started.");
 }
+static void act_story(void);
 static void act_quit(void)
 {
     if (!s_quit_asked) {
@@ -121,16 +123,20 @@ static const row k_game[] = {
     ACTION(L"Back up the save now", act_backup, L"Keeps a copy of your progress on this PC."),
     ACTION(L"Bring back the newest backup", act_restore, L"Happens at the next start. The save it replaces is kept too."),
     ACTION(L"Reset every setting", act_defaults, L"Your save isn't touched."),
+    ACTION(L"Back to the story", act_story, L"After a community level. The game restarts with your own save."),
     ACTION(L"Quit the game", act_quit, L"Save from the Pod first."),
 };
 
+/* Levels has a list of its own in place of rows (count 0) */
 static const struct { const wchar_t* name; const row* rows; int count; } k_tabs[] = {
     { L"Display", k_display, (int)(sizeof k_display / sizeof *k_display) },
     { L"Sound", k_sound, (int)(sizeof k_sound / sizeof *k_sound) },
     { L"Controls", k_controls, (int)(sizeof k_controls / sizeof *k_controls) },
     { L"Cheats", k_cheats, (int)(sizeof k_cheats / sizeof *k_cheats) },
+    { L"Levels", NULL, 0 },
     { L"Game", k_game, (int)(sizeof k_game / sizeof *k_game) },
 };
+#define LEVELS (!k_tabs[s_tab].rows)
 #define TABS   ((int)(sizeof k_tabs / sizeof *k_tabs))
 #define SHOWN  8                /* rows on the panel at once */
 
@@ -139,6 +145,8 @@ static const struct { const wchar_t* name; const row* rows; int count; } k_tabs[
 static volatile LONG s_open;
 static volatile LONG s_redraw;   /* a click changed something */
 static int s_tab, s_at[8], s_top[8];
+static char s_search[40];
+static int rows_here(void);
 static HWND s_hwnd;
 
 int lbp_menu_open(void) { return s_open != 0; }
@@ -181,9 +189,12 @@ static void press(const row* r)
     else if (r->kind != ROW_SLIDER) change(r, 1, 1);
 }
 
+static int rows_here(void) { return LEVELS ? lbp_levels_count() : k_tabs[s_tab].count; }
+
 static void move_to(int to)
 {
-    const int n = k_tabs[s_tab].count;
+    const int n = rows_here();
+    if (!n) { s_at[s_tab] = s_top[s_tab] = 0; return; }
     s_at[s_tab] = (to + n) % n;
     if (s_at[s_tab] < s_top[s_tab]) s_top[s_tab] = s_at[s_tab];
     if (s_at[s_tab] >= s_top[s_tab] + SHOWN) s_top[s_tab] = s_at[s_tab] - SHOWN + 1;
@@ -191,7 +202,60 @@ static void move_to(int to)
     s_quit_asked = 0;
 }
 
-static void show_tab(int t) { s_tab = (t + TABS) % TABS; s_note[0] = 0; s_quit_asked = 0; }
+/* ---- the Levels page ---- */
+
+static void press_level(void)
+{
+    const lbp_level* lv = lbp_levels_at(s_at[s_tab]);
+    s_note[0] = 0;
+    if (!lv) return;
+    if (!lbp_level_is_ready(lv)) { lbp_level_get(lv); return; }
+    if (lbp_level_play(lv)) PostMessageA((HWND)rsx_vulkan_window_handle(), WM_CLOSE, 0, 0);
+}
+static void act_story(void)
+{
+    if (!lbp_level_playing()) { wcscpy(s_note, L"You are in the story already."); return; }
+    if (lbp_level_play(NULL)) PostMessageA((HWND)rsx_vulkan_window_handle(), WM_CLOSE, 0, 0);
+}
+/* Y: the search spelled with the stick, for when there is no keyboard */
+static int s_spell;
+static void search_now(void)
+{
+    lbp_levels_search(s_search);
+    for (int i = 0; i < TABS; i++) if (!k_tabs[i].rows) s_at[i] = s_top[i] = 0;
+    s_note[0] = 0;
+}
+static void spell(int by, int more)
+{
+    static const char k_letters[] = "abcdefghijklmnopqrstuvwxyz0123456789 ";
+    const int kinds = (int)sizeof k_letters - 1;
+    size_t n = strlen(s_search);
+    if (more > 0) { if (n + 1 < sizeof s_search) { s_search[n] = 'a'; s_search[n + 1] = 0; } }
+    else if (more < 0) { if (n) s_search[n - 1] = 0; }
+    else if (n) {
+        const char* at = strchr(k_letters, s_search[n - 1]);
+        s_search[n - 1] = k_letters[((at ? (int)(at - k_letters) : 0) + by + kinds) % kinds];
+    } else strcpy(s_search, "a");
+    search_now();
+}
+static volatile LONG s_typed[16];   /* keys for the search, oldest first */
+static volatile LONG s_typed_in;
+static int type_search(void)
+{
+    static LONG out;
+    int changed = 0;
+    for (; out != s_typed_in; out++) {
+        const int c = (int)s_typed[out & 15];
+        const size_t n = strlen(s_search);
+        if (c == 8) { if (n) s_search[n - 1] = 0; }
+        else if (n + 1 < sizeof s_search) { s_search[n] = (char)c; s_search[n + 1] = 0; }
+        changed = 1;
+    }
+    if (changed) search_now();
+    return changed;
+}
+
+static void show_tab(int t) { s_spell = 0; s_tab = (t + TABS) % TABS; s_note[0] = 0; s_quit_asked = 0; }
 
 /* ---- drawing ------------------------------------------------------------ */
 
@@ -361,12 +425,67 @@ static void draw_row(const row* r, float x, float y, float w, int on)
     }
 }
 
+/* as much of s as fits */
+static void fit(float x, float y, float size, int bold, int align, ink c, const char* utf8, float wide)
+{
+    wchar_t s[200];
+    SIZE e;
+    const int n = MultiByteToWideChar(CP_UTF8, 0, utf8, -1, s, 198);
+    s[n > 0 ? n - 1 : 197] = 0;
+    if (!s_glyphs.px && !resize(&s_glyphs, 1024, 96)) return;
+    HGDIOBJ was = SelectObject(s_glyphs.dc, font(size, bold));
+    int len = (int)wcslen(s), cut = len;
+    while (cut > 0 && GetTextExtentPoint32W(s_glyphs.dc, s, cut, &e) && (float)e.cx > wide * s_scale) cut -= cut > 40 ? 4 : 1;
+    SelectObject(s_glyphs.dc, was);
+    if (cut < len) { if (cut > 1) cut--; s[cut] = L'\x2026'; s[cut + 1] = 0; }
+    text(x, y, size, bold, align, c, s);
+}
+
+static void draw_levels(float px, float py)
+{
+    const int n = rows_here(), top = s_top[s_tab];
+    wchar_t say[160];
+    if (!n) {
+        text(px + PANEL_W / 2, rows_y() + 120, 20, 1, 1, SOFT, s_search[0] ? L"Nothing has that name." : L"There is no list of levels yet.");
+        if (!s_search[0]) text(px + PANEL_W / 2, rows_y() + 152, 16, 0, 1, SOFT, L"docs/LEVELS.md says how to make one.");
+    }
+    for (int i = top; i < n && i < top + SHOWN; i++) {
+        const lbp_level* lv = lbp_levels_at(i);
+        const int on = i == s_at[s_tab];
+        const float y = rows_y() + ROW_H * (float)(i - top), mid = y + (ROW_H - 5) / 2, right = px + PANEL_W - 32 - 18;
+        wchar_t hearts[24];
+        box(px + 32, y, PANEL_W - 64, ROW_H - 5, 9, on ? ACCENT : CARD);
+        fit(px + 50, mid, 19, 0, 0, on ? DARK : WHITE, lv->name, 420);
+        fit(right - 90, mid, 16, 0, 2, on ? DARK : SOFT, lv->author, 170);
+        swprintf(hearts, 24, L"\x2665 %d", lv->hearts);
+        text(right, mid, 16, 1, 2, on ? DARK : ACCENT, hearts);
+    }
+    if (s_spell) {
+        text(px + 32, py + PANEL_H - 78, 16, 0, 0, ACCENT, L"Up and down: change the letter.  Right: next letter.  Left: take one away.  A: done.");
+        say[0] = 0;
+    }
+    const int how = s_spell ? LBP_LV_IDLE : lbp_level_state(say, 160);
+    const lbp_level* lv = lbp_levels_at(s_at[s_tab]);
+    if (how != LBP_LV_IDLE && say[0] && !(how == LBP_LV_READY && !lbp_level_is_ready(lv)))
+        text(px + 32, py + PANEL_H - 78, 16, 0, 0, ACCENT, say);
+    else if (lv && !s_spell) fit(px + 32, py + PANEL_H - 78, 16, 0, 0, SOFT, lv->about[0] ? lv->about : "No description.", PANEL_W - 64);
+    wchar_t s[120];
+    if (s_search[0]) swprintf(s, 120, L"\x201C%hs\x201D   %d found", s_search, n);
+    else swprintf(s, 120, L"%d levels", n);
+    text(px + PANEL_W - 32, py + 38, 17, 0, 2, s_search[0] ? ACCENT : SOFT, s);
+}
+
 static void draw_menu(void)
 {
     const float px = panel_x(), py = panel_y();
     for (int i = 0; i < s_canvas.w * s_canvas.h; i++) s_canvas.px[i] = 0x70000000u;   /* the game behind, dimmed */
     box(px, py, PANEL_W, PANEL_H, 22, PAPER);
     text(px + 32, py + 36, 26, 1, 0, WHITE, L"Settings");
+    if (lbp_level_playing() && k_tabs[s_tab].rows) {
+        char now[400] = "First Steps is now: ";
+        WideCharToMultiByte(CP_UTF8, 0, lbp_level_playing(), -1, now + strlen(now), 360, NULL, NULL);
+        fit(px + PANEL_W - 32, py + 38, 17, 0, 2, ACCENT, now, 520);
+    }
     const float tw = (PANEL_W - 64) / (float)TABS;
     for (int t = 0; t < TABS; t++) {
         const float tx = px + 32 + tw * (float)t;
@@ -374,21 +493,24 @@ static void draw_menu(void)
         box(tx + 8, py + 98, tw - 16, t == s_tab ? 4 : 2, 1, t == s_tab ? ACCENT : TRACK);
     }
     const row* rows = k_tabs[s_tab].rows;
-    const int n = k_tabs[s_tab].count, top = s_top[s_tab];
-    for (int i = top; i < n && i < top + SHOWN; i++)
+    const int n = rows_here(), top = s_top[s_tab];
+    if (!rows) draw_levels(px, py);
+    for (int i = top; rows && i < n && i < top + SHOWN; i++)
         draw_row(&rows[i], px + 32, rows_y() + ROW_H * (float)(i - top), PANEL_W - 64, i == s_at[s_tab]);
     if (n > SHOWN) {
-        const float h = ROW_H * SHOWN - 5, part = h * SHOWN / (float)n;
+        float h = ROW_H * SHOWN - 5, part = h * SHOWN / (float)n;
+        if (part < 16) part = 16;
         box(px + PANEL_W - 20, rows_y(), 5, h, 2.5f, TRACK);
         box(px + PANEL_W - 20, rows_y() + (h - part) * (float)top / (float)(n - SHOWN), 5, part, 2.5f, SOFT);
     }
-    text(px + 32, py + PANEL_H - 78, 16, 0, 0, s_note[0] ? ACCENT : SOFT, s_note[0] ? s_note : rows[s_at[s_tab]].help);
+    if (rows) text(px + 32, py + PANEL_H - 78, 16, 0, 0, s_note[0] ? ACCENT : SOFT, s_note[0] ? s_note : rows[s_at[s_tab]].help);
     float x = px + 32;
     const float y = py + PANEL_H - 36;
     x += glyph(x, y, "LB") + 6; x += glyph(x, y, "RB") + 8; x += text(x, y, 16, 0, 0, SOFT, L"Page") + 26;
     x += glyph(x, y, "A") + 8; x += text(x, y, 16, 0, 0, SOFT, L"Choose") + 26;
-    x += glyph(x, y, "X") + 8; x += text(x, y, 16, 0, 0, SOFT, L"Original value") + 26;
-    x += glyph(x, y, "B") + 8; text(x, y, 16, 0, 0, SOFT, L"Back to the game");
+    x += glyph(x, y, "X") + 8; x += text(x, y, 16, 0, 0, SOFT, rows ? L"Original value" : L"Surprise me") + 26;
+    if (!rows) { x += glyph(x, y, "Y") + 8; x += text(x, y, 16, 0, 0, SOFT, L"Search (or type)") + 26; }
+    x += glyph(x, y, "B") + 8; text(x, y, 16, 0, 0, SOFT, rows ? L"Back to the game" : L"Back");
 }
 
 static void draw_counter(int how)
@@ -438,7 +560,8 @@ static void click(int mx, int my)
         return;
     }
     const int i = (int)floorf((y - rows_y()) / ROW_H) + s_top[s_tab];
-    if (y < rows_y() || i >= s_top[s_tab] + SHOWN || i >= k_tabs[s_tab].count) return;
+    if (y < rows_y() || i >= s_top[s_tab] + SHOWN || i >= rows_here()) return;
+    if (LEVELS) { if (s_at[s_tab] != i) move_to(i); else press_level(); return; }
     const row* r = &k_tabs[s_tab].rows[i];
     if (s_at[s_tab] != i) move_to(i);
     if (r->kind == ROW_SLIDER || r->kind == ROW_BUTTON || r->kind == ROW_CHOICE) {
@@ -465,12 +588,17 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
 
 static volatile LONG s_keys;   /* pressed in the game's window since the last look */
 enum { K_UP = 1, K_DOWN = 2, K_LEFT = 4, K_RIGHT = 8, K_OK = 16, K_BACK = 32, K_PREV = 64, K_NEXT = 128,
-       K_RESET = 256, K_MENU = 512 };
+       K_RESET = 256, K_MENU = 512, K_FIND = 1024 };
 
 static int key_down(unsigned k)
 {
     if (k == VK_F1 || (k == VK_ESCAPE && !s_open)) { InterlockedOr(&s_keys, K_MENU); return 1; }
     if (!s_open) return 0;
+    if (LEVELS && ((k >= 'A' && k <= 'Z') || (k >= '0' && k <= '9') || k == VK_BACK || (k == VK_SPACE && s_search[0]))) {
+        s_typed[s_typed_in & 15] = k == VK_BACK ? 8 : k >= 'A' && k <= 'Z' ? (LONG)k + 32 : (LONG)k;
+        InterlockedIncrement(&s_typed_in);
+        return 1;
+    }
     const int bit = k == VK_UP || k == 'W' ? K_UP : k == VK_DOWN || k == 'S' ? K_DOWN
                   : k == VK_LEFT || k == 'A' ? K_LEFT : k == VK_RIGHT || k == 'D' ? K_RIGHT
                   : k == VK_RETURN || k == VK_SPACE ? K_OK : k == VK_ESCAPE ? K_BACK
@@ -504,6 +632,7 @@ static int pad_keys(get_state get)
         if (b & XINPUT_GAMEPAD_A) now |= K_OK;
         if (b & XINPUT_GAMEPAD_B) now |= K_BACK;
         if (b & XINPUT_GAMEPAD_X) now |= K_RESET;
+        if (b & XINPUT_GAMEPAD_Y) now |= K_FIND;
         if (b & XINPUT_GAMEPAD_LEFT_SHOULDER) now |= K_PREV;
         if (b & XINPUT_GAMEPAD_RIGHT_SHOULDER) now |= K_NEXT;
     }
@@ -521,8 +650,29 @@ static int pad_keys(get_state get)
 static int act_on(int k)
 {
     if (!k) return 0;
-    if (k & K_MENU) { s_open = !s_open; s_note[0] = 0; s_quit_asked = 0; return 1; }
+    if (k & K_MENU) { s_open = !s_open; s_spell = 0; s_note[0] = 0; s_quit_asked = 0; return 1; }
     if (!s_open) return 0;
+    if (LEVELS) {
+        const int n = rows_here(), at = s_at[s_tab];
+        if (s_spell) {
+            if (k & (K_BACK | K_OK | K_FIND)) s_spell = 0;
+            else if (k & (K_PREV | K_NEXT)) show_tab(s_tab + (k & K_NEXT ? 1 : -1));
+            else if (k & (K_LEFT | K_RIGHT)) spell(0, k & K_RIGHT ? 1 : -1);
+            else if (k & (K_UP | K_DOWN)) spell(k & K_DOWN ? 1 : -1, 0);
+            return 1;
+        }
+        if (k & K_FIND) { s_spell = 1; if (!s_search[0]) spell(0, 1); return 1; }
+        if (k & K_BACK) s_open = 0;
+        else if (k & K_PREV) show_tab(s_tab - 1);
+        else if (k & K_NEXT) show_tab(s_tab + 1);
+        else if (k & K_UP) move_to(at - 1);
+        else if (k & K_DOWN) move_to(at + 1);
+        else if (k & K_LEFT) move_to(at > SHOWN ? at - SHOWN : 0);
+        else if ((k & K_RIGHT) && n) move_to(at + SHOWN < n ? at + SHOWN : n - 1);
+        else if (k & K_OK) press_level();
+        else if ((k & K_RESET) && n) move_to((int)(((unsigned)rand() << 15 | (unsigned)rand()) % (unsigned)n));
+        return 1;
+    }
     const row* r = &k_tabs[s_tab].rows[s_at[s_tab]];
     if (k & K_BACK) s_open = 0;
     else if (k & K_PREV) show_tab(s_tab - 1);
@@ -579,6 +729,7 @@ static DWORD WINAPI menu_thread(LPVOID unused)
 {
     (void)unused;
     const ULONGLONG start = GetTickCount64();
+    srand((unsigned)start);
     const int test = getenv("LBP_MENU_SCRIPT") != NULL;
     while (!rsx_vulkan_window_handle()) Sleep(100);
     HMODULE xi = LoadLibraryExW(L"XInput1_4.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -600,6 +751,12 @@ static DWORD WINAPI menu_thread(LPVOID unused)
         if (GetTickCount64() > settled) apply();
         int redraw = act_on(pad_keys(get) | (int)InterlockedExchange(&s_keys, 0) | script_keys(start));
         if (InterlockedExchange(&s_redraw, 0)) redraw = 1;
+        if (type_search()) redraw = 1;
+        static int was_level; static ULONGLONG said_at;
+        const int level = lbp_level_state(NULL, 0);
+        if (level != was_level || (level == LBP_LV_GETTING && GetTickCount64() - said_at > 250)) {
+            was_level = level; said_at = GetTickCount64(); redraw = 1;
+        }
         RECT c;
         POINT o = { 0, 0 };
         GetClientRect(game, &c);
@@ -643,8 +800,10 @@ static DWORD WINAPI menu_thread(LPVOID unused)
 __attribute__((constructor)) static void lbp_menu_start(void)
 {
     lbp_controls_install();
+    if (lbp_setting(LBP_FULLSCREEN)) _putenv_s("PS3RECOMP_FULLSCREEN", "1");   /* full screen from the first picture */
     g_ps3_host_options.key_down = key_down;
-    lbp_save_at_start();
+    lbp_level_at_start();       /* before the game, or the line below, opens anything */
+    if (!lbp_level_playing()) lbp_save_at_start();
     CreateThread(NULL, 0, menu_thread, NULL, 0, NULL);
 }
 #else

@@ -29,7 +29,8 @@ its 30 fps target. FMOD's runtime-relocated DSP plugins run through the SPU
 interpreter.
 
 **Windows:** runs from the Pod through the story map into levels, at the console's speed, with
-a settings menu. First Steps has been played from start to scoreboard, its prizes and the next
+a settings menu. Its Levels page downloads and plays community levels from 2008, one at a time
+([docs/LEVELS.md](docs/LEVELS.md)). First Steps has been played from start to scoreboard, its prizes and the next
 level's unlocking saved and loaded again; Get a Grip and The Meerkat Kingdom load and play. Most
 later levels, create mode, online play and a second player are untested. What works, what
 doesn't, how it was made and what was learned: **[docs/WINDOWS.md](docs/WINDOWS.md)**.
