@@ -4,6 +4,7 @@
  * View + Menu on a controller, F1 or Esc on a keyboard. Every change takes
  * effect at once and is kept (settings.c). */
 #include "settings.h"
+#include "trophies.h"
 #include "ps3emu/host_options.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -15,6 +16,7 @@
 #include <xinput.h>
 #include "saves.h"
 #include "community.h"
+#include "unlock.h"
 
 /* ---- what is on the menu ------------------------------------------------ */
 
@@ -58,6 +60,19 @@ static void act_defaults(void)
     wcscpy(s_note, L"Every setting is back to how it started.");
 }
 static void act_story(void);
+/* "Play LittleBigPlanet.exe" reads ..\version.txt at the next start */
+static void act_version(void)
+{
+#ifdef LBP_V130
+    const char* other = "1.01";
+#else
+    const char* other = "1.30";
+#endif
+    FILE* f = fopen("..\\version.txt", "wb");
+    if (f) { fputs(other, f); fclose(f); }
+    swprintf(s_note, 160, f ? L"Version %hs starts the next time you open the game. Each keeps its own save."
+                            : L"Couldn't write version.txt next to the game.", other);
+}
 static void act_quit(void)
 {
     if (!s_quit_asked) {
@@ -90,10 +105,12 @@ static const row k_display[] = {
 };
 static const row k_sound[] = {
     SLIDER(L"Everything", LBP_VOLUME, 5, L"The whole game, films too."),
+#ifndef LBP_V130   /* not found in 1.30 yet */
     SLIDER(L"Music", LBP_MUSIC, 5, L"The songs in the levels and the Pod."),
     SLIDER(L"Effects", LBP_EFFECTS, 5, L"Jumps, grabs, Popit and machines."),
     SLIDER(L"Surroundings", LBP_AMBIENCE, 5, L"Wind, birds and other background sounds."),
     SLIDER(L"Voices", LBP_VOICES, 5, L"The narrator, speech bubbles and tutorial films."),
+#endif
 };
 static const row k_controls[] = {
     BUTTON(L"Jump  (Cross)", LBP_BIND_CROSS), BUTTON(L"Back  (Circle)", LBP_BIND_CIRCLE),
@@ -115,11 +132,28 @@ static const row k_cheats[] = {
     SLIDER(L"Jump strength", LBP_JUMP, 25, L"200% jumps like on the moon."),
     SLIDER(L"Walking speed", LBP_WALK_SPEED, 25, L"How fast your character runs."),
     TOGGLE(L"Hold jump to fly", LBP_FLY, L"Rise for as long as you hold jump."),
+    TOGGLE(L"Free camera", LBP_FREE_CAMERA, L"The right stick moves the view, L2 and R2 zoom out and in. Off puts it back on your character."),
+#ifdef LBP_V130
+    TOGGLE(L"Unlock all items", LBP_UNLOCK_ALL, L"Every material, object, sticker, decoration and background in your Popit, story progress untouched. Turning it off takes back only what it added. Happens the next time the game starts."),
+#endif
+    TOGGLE(L"Bigger thermometer", LBP_UNLIMITED_THERMO, L"Create mode: four times the things, shapes, stickers and switches before the thermometer fills. Memory limits stay, so the warning still comes when a level really is too big."),
+    TOGGLE(L"Walk through walls", LBP_NOCLIP, L"No-clip: the left stick moves you anywhere, through walls and in the air. For looking around and getting unstuck."),
+#ifndef LBP_V130   /* not found in 1.30 yet */
     TOGGLE(L"Open every story level", LBP_ALL_LEVELS, L"Levels you haven't reached yet can be played. Off locks them again."),
     TOGGLE(L"Hide the score and timers", LBP_HIDE_HUD, L"For clean pictures."),
+#endif
 };
 static const row k_game[] = {
     TOGGLE(L"Skip the opening films", LBP_SKIP_FILMS, L"Goes straight to the game from the next start."),
+    TOGGLE(L"Show trophies as you win them", LBP_TROPHY_POPUP, L"A note in the corner for a few seconds. The Trophies page lists them all."),
+    TOGGLE(L"Pause in the background", LBP_PAUSE_UNFOCUSED, L"The game waits while another window is in front."),
+    TOGGLE(L"Mute in the background", LBP_MUTE_UNFOCUSED, L"No sound while another window is in front."),
+    ACTION(L"Switch game version", act_version,
+#ifdef LBP_V130
+           L"Playing 1.30 (the last update). Choose this for the original 1.01 next time."),
+#else
+           L"Playing 1.01 (as on the disc). Choose this for the 1.30 update next time: newer community levels."),
+#endif
     ACTION(L"Back up the save now", act_backup, L"Keeps a copy of your progress on this PC."),
     ACTION(L"Bring back the newest backup", act_restore, L"Happens at the next start. The save it replaces is kept too."),
     ACTION(L"Reset every setting", act_defaults, L"Your save isn't touched."),
@@ -134,9 +168,11 @@ static const struct { const wchar_t* name; const row* rows; int count; } k_tabs[
     { L"Controls", k_controls, (int)(sizeof k_controls / sizeof *k_controls) },
     { L"Cheats", k_cheats, (int)(sizeof k_cheats / sizeof *k_cheats) },
     { L"Levels", NULL, 0 },
+    { L"Trophies", NULL, -1 },
     { L"Game", k_game, (int)(sizeof k_game / sizeof *k_game) },
 };
-#define LEVELS (!k_tabs[s_tab].rows)
+#define LEVELS (!k_tabs[s_tab].rows && !k_tabs[s_tab].count)
+#define TROPHIES (!k_tabs[s_tab].rows && k_tabs[s_tab].count < 0)
 #define TABS   ((int)(sizeof k_tabs / sizeof *k_tabs))
 #define SHOWN  8                /* rows on the panel at once */
 
@@ -150,6 +186,13 @@ static int rows_here(void);
 static HWND s_hwnd;
 
 int lbp_menu_open(void) { return s_open != 0; }
+/* the window is there and something else is in front of it */
+int lbp_game_in_background(void)
+{
+    HWND game = (HWND)rsx_vulkan_window_handle();
+    return game && GetForegroundWindow() != game;
+}
+
 int lbp_game_has_focus(void)
 {
     HWND game = (HWND)rsx_vulkan_window_handle();
@@ -189,7 +232,7 @@ static void press(const row* r)
     else if (r->kind != ROW_SLIDER) change(r, 1, 1);
 }
 
-static int rows_here(void) { return LEVELS ? lbp_levels_count() : k_tabs[s_tab].count; }
+static int rows_here(void) { return LEVELS ? lbp_levels_count() : TROPHIES ? lbp_trophy_count() : k_tabs[s_tab].count; }
 
 static void move_to(int to)
 {
@@ -475,6 +518,38 @@ static void draw_levels(float px, float py)
     text(px + PANEL_W - 32, py + 38, 17, 0, 2, s_search[0] ? ACCENT : SOFT, s);
 }
 
+static void draw_trophies(float px, float py)
+{
+    const int n = rows_here(), top = s_top[s_tab];
+    if (!n) {
+        text(px + PANEL_W / 2, rows_y() + 120, 20, 1, 1, SOFT, L"The game's list of trophies wasn't found.");
+        return;
+    }
+    static const ink GOLD = { 0.95f, 0.76f, 0.25f, 1.0f };
+    for (int i = top; i < n && i < top + SHOWN; i++) {
+        const lbp_trophy* t = lbp_trophy_at(i);
+        const int on = i == s_at[s_tab], won = lbp_trophy_won(t->id);
+        const float y = rows_y() + ROW_H * (float)(i - top), mid = y + (ROW_H - 5) / 2, right = px + PANEL_W - 32 - 18;
+        box(px + 32, y, PANEL_W - 64, ROW_H - 5, 9, on ? ACCENT : CARD);
+        text(px + 50, mid, 19, 1, 0, on ? DARK : won ? GOLD : SOFT, won ? L"\x2605" : L"\x2606");
+        text(px + 82, mid, 19, 0, 0, on ? DARK : won ? WHITE : SOFT, t->name);
+        const wchar_t* grade = t->grade == 'P' ? L"Platinum" : t->grade == 'G' ? L"Gold" : t->grade == 'S' ? L"Silver" : L"Bronze";
+        text(right, mid, 16, 0, 2, on ? DARK : SOFT, grade);
+    }
+    const lbp_trophy* t = lbp_trophy_at(s_at[s_tab]);
+    if (t) text(px + 32, py + PANEL_H - 78, 16, 0, 0, SOFT, t->detail);
+    wchar_t s[64];
+    swprintf(s, 64, L"%d of %d won", lbp_trophies_won(), n);
+    text(px + PANEL_W - 32, py + 38, 17, 0, 2, SOFT, s);
+}
+
+static void draw_toast(const wchar_t* say)
+{
+    memset(s_canvas.px, 0, (size_t)s_canvas.w * (size_t)s_canvas.h * 4);
+    box(0, 0, (float)s_canvas.w / s_scale - 1, (float)s_canvas.h / s_scale - 1, 12, (ink){ 0.05f, 0.045f, 0.04f, 0.85f });
+    text((float)s_canvas.w / s_scale / 2, (float)s_canvas.h / s_scale / 2, 19, 1, 1, WHITE, say);
+}
+
 static void draw_menu(void)
 {
     const float px = panel_x(), py = panel_y();
@@ -494,7 +569,8 @@ static void draw_menu(void)
     }
     const row* rows = k_tabs[s_tab].rows;
     const int n = rows_here(), top = s_top[s_tab];
-    if (!rows) draw_levels(px, py);
+    if (LEVELS) draw_levels(px, py);
+    if (TROPHIES) draw_trophies(px, py);
     for (int i = top; rows && i < n && i < top + SHOWN; i++)
         draw_row(&rows[i], px + 32, rows_y() + ROW_H * (float)(i - top), PANEL_W - 64, i == s_at[s_tab]);
     if (n > SHOWN) {
@@ -508,8 +584,8 @@ static void draw_menu(void)
     const float y = py + PANEL_H - 36;
     x += glyph(x, y, "LB") + 6; x += glyph(x, y, "RB") + 8; x += text(x, y, 16, 0, 0, SOFT, L"Page") + 26;
     x += glyph(x, y, "A") + 8; x += text(x, y, 16, 0, 0, SOFT, L"Choose") + 26;
-    x += glyph(x, y, "X") + 8; x += text(x, y, 16, 0, 0, SOFT, rows ? L"Original value" : L"Surprise me") + 26;
-    if (!rows) { x += glyph(x, y, "Y") + 8; x += text(x, y, 16, 0, 0, SOFT, L"Search (or type)") + 26; }
+    if (!TROPHIES) { x += glyph(x, y, "X") + 8; x += text(x, y, 16, 0, 0, SOFT, rows ? L"Original value" : L"Surprise me") + 26; }
+    if (LEVELS) { x += glyph(x, y, "Y") + 8; x += text(x, y, 16, 0, 0, SOFT, L"Search (or type)") + 26; }
     x += glyph(x, y, "B") + 8; text(x, y, 16, 0, 0, SOFT, rows ? L"Back to the game" : L"Back");
 }
 
@@ -562,6 +638,7 @@ static void click(int mx, int my)
     const int i = (int)floorf((y - rows_y()) / ROW_H) + s_top[s_tab];
     if (y < rows_y() || i >= s_top[s_tab] + SHOWN || i >= rows_here()) return;
     if (LEVELS) { if (s_at[s_tab] != i) move_to(i); else press_level(); return; }
+    if (TROPHIES) { move_to(i); return; }
     const row* r = &k_tabs[s_tab].rows[i];
     if (s_at[s_tab] != i) move_to(i);
     if (r->kind == ROW_SLIDER || r->kind == ROW_BUTTON || r->kind == ROW_CHOICE) {
@@ -673,6 +750,14 @@ static int act_on(int k)
         else if ((k & K_RESET) && n) move_to((int)(((unsigned)rand() << 15 | (unsigned)rand()) % (unsigned)n));
         return 1;
     }
+    if (TROPHIES) {
+        if (k & K_BACK) s_open = 0;
+        else if (k & K_PREV) show_tab(s_tab - 1);
+        else if (k & K_NEXT) show_tab(s_tab + 1);
+        else if (k & K_UP) move_to(s_at[s_tab] - 1);
+        else if (k & K_DOWN) move_to(s_at[s_tab] + 1);
+        return 1;
+    }
     const row* r = &k_tabs[s_tab].rows[s_at[s_tab]];
     if (k & K_BACK) s_open = 0;
     else if (k & K_PREV) show_tab(s_tab - 1);
@@ -711,7 +796,9 @@ static void apply(void)
     g_ps3_host_options.stretch = lbp_setting(LBP_STRETCH);
     g_ps3_host_options.render_percent = lbp_setting(LBP_RESOLUTION);
     g_ps3_host_options.anisotropy = lbp_setting(LBP_TEXTURES);
-    g_ps3_host_options.volume_percent = lbp_setting(LBP_VOLUME);
+    const int away = lbp_game_in_background();
+    g_ps3_host_options.volume_percent =
+        away && (lbp_setting(LBP_MUTE_UNFOCUSED) || lbp_setting(LBP_PAUSE_UNFOCUSED)) ? 0 : lbp_setting(LBP_VOLUME);
     g_ps3_host_options.rumble_percent = lbp_setting(LBP_RUMBLE);
     const int want = lbp_setting(LBP_FULLSCREEN), is = rsx_vulkan_window_fullscreen();
     static ULONGLONG asked;
@@ -761,7 +848,12 @@ static DWORD WINAPI menu_thread(LPVOID unused)
         POINT o = { 0, 0 };
         GetClientRect(game, &c);
         ClientToScreen(game, &o);
-        const int how = lbp_setting(LBP_SHOW_FPS), open = (int)s_open;
+        static ULONGLONG polled;
+        if (GetTickCount64() - polled > 1000) { polled = GetTickCount64(); lbp_trophies_poll(); }
+        const wchar_t* toast = lbp_trophy_toast();
+        static int had_toast;
+        if (!!toast != had_toast) { had_toast = !!toast; redraw = 1; }
+        const int how = toast ? 3 : lbp_setting(LBP_SHOW_FPS), open = (int)s_open;
         const int visible = (open || how) && c.bottom > 100 && !IsIconic(game) && (lbp_game_has_focus() || test);
         if (!visible) {
             if (shown) { ShowWindow(s_hwnd, SW_HIDE); shown = 0; }
@@ -784,7 +876,10 @@ static DWORD WINAPI menu_thread(LPVOID unused)
             } else {
                 const int m = (int)(12 * s_scale);
                 counted = GetTickCount64();
-                if (resize(&s_canvas, (int)((how == 2 ? 430 : 96) * s_scale), (int)(32 * s_scale))) {
+                if (how == 3 && resize(&s_canvas, (int)(460 * s_scale), (int)(44 * s_scale))) {
+                    draw_toast(toast);
+                    put(o.x + m, o.y + m);
+                } else if (how != 3 && resize(&s_canvas, (int)((how == 2 ? 430 : 96) * s_scale), (int)(32 * s_scale))) {
                     draw_counter(how);
                     put(o.x + m, o.y + m);
                 }
@@ -797,11 +892,25 @@ static DWORD WINAPI menu_thread(LPVOID unused)
     }
 }
 
+#ifdef LBP_V130
+/* "Skip the opening films" in 1.30, whose makers' switch for it is gone */
+static int file_hidden(const char* path)
+{
+    return lbp_setting(LBP_SKIP_FILMS) && strstr(path, "lbpintro.bik") != NULL;
+}
+#endif
+
 __attribute__((constructor)) static void lbp_menu_start(void)
 {
+#ifdef LBP_V130
+    g_ps3_host_options.file_hidden = file_hidden;
+#endif
     lbp_controls_install();
     if (lbp_setting(LBP_FULLSCREEN)) _putenv_s("PS3RECOMP_FULLSCREEN", "1");   /* full screen from the first picture */
     g_ps3_host_options.key_down = key_down;
+#ifdef LBP_V130
+    lbp_unlock_at_start();      /* before the game reads the profile */
+#endif
     lbp_level_at_start();       /* before the game, or the line below, opens anything */
     if (!lbp_level_playing()) lbp_save_at_start();
     CreateThread(NULL, 0, menu_thread, NULL, 0, NULL);
@@ -809,4 +918,5 @@ __attribute__((constructor)) static void lbp_menu_start(void)
 #else
 int lbp_menu_open(void) { return 0; }
 int lbp_game_has_focus(void) { return 1; }
+int lbp_game_in_background(void) { return 0; }
 #endif

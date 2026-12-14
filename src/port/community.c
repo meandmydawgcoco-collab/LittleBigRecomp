@@ -23,7 +23,13 @@
 #pragma comment(lib, "winhttp.lib")
 #pragma comment(lib, "bcrypt.lib")
 
+#ifdef LBP_V130
+#define NEWEST      0x272u          /* the game as updated to 1.30 */
+#define LIST        "levels\\list130.tsv"
+#else
 #define NEWEST      0x23Du
+#define LIST        "levels\\list.tsv"
+#endif
 #define FIRST_STEPS 26374u
 #define MAX_FILES   4096
 
@@ -55,7 +61,7 @@ static void load_list(void)
     if (s_n_all >= 0) return;
     s_n_all = 0;
     size_t size = 0;
-    char* t = (char*)load("levels\\list.tsv", &size);   /* stays: the levels point into it */
+    char* t = (char*)load(LIST, &size);   /* stays: the levels point into it */
     if (!t) return;
     int lines = 0;
     for (size_t i = 0; i < size; i++) lines += t[i] == '\n';
@@ -314,7 +320,7 @@ static void mirror(const char* from, const char* to, int link)
         snprintf(a, sizeof a, "%s\\%s", from, f.cFileName);
         snprintf(b, sizeof b, "%s\\%s", to, f.cFileName);
         if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) mirror(a, b, link);
-        else if (link && strstr(f.cFileName, ".fsb")) { if (!there(b) && !CreateHardLinkA(b, a, NULL)) CopyFileA(a, b, FALSE); }
+        else if (link && (strstr(f.cFileName, ".fsb") || strstr(f.cFileName, ".farc") || strstr(f.cFileName, ".sdat"))) { if (!there(b) && !CreateHardLinkA(b, a, NULL)) CopyFileA(a, b, FALSE); }
         else CopyFileA(a, b, FALSE);
     } while (FindNextFileA(h, &f));
     FindClose(h);
@@ -445,6 +451,9 @@ void lbp_level_at_start(void)
                 CopyFileA(WORLD "\\PS3_GAME\\USRDIR\\data.farc", installed, FALSE);
             if (there(installed) && GetFullPathNameA(WORLD, sizeof full, full, NULL)) {
                 _putenv_s("PS3_VFS_ROOT", full);
+#ifdef LBP_V130
+                _putenv_s("PS3_HDD0_ROOT", full);   /* the update's files are read from /dev_hdd0 */
+#endif
                 MultiByteToWideChar(CP_UTF8, 0, name[0] ? name : "Community level", -1, s_playing, 128);
                 s_playing[127] = 0;
             }

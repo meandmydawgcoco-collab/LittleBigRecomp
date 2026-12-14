@@ -49,6 +49,15 @@ static void lbp_defaults(void)
     use("PS3RECOMP_GCM_FLIP_PACING", "adaptive");
     use("PS3RECOMP_GCM_PPU_PUT_KICK", "1");
     use("PS3RECOMP_GCM_SPU_PUT_KICK", "1");
+    /* The RSX waits for the SPU jobs that write the moving shapes' vertices
+     * (labels 0x430/0x440/0x450) before drawing them, as on the console:
+     * drawing early showed stray grey triangles. The command ring then follows
+     * the RSX on a wrap instead of waiting for it to finish the ring, which
+     * would hold back those very jobs. 100 ms is a safety bound only. */
+    use("GCM_SEMA_ACQUIRE", "1");
+    use("GCM_SEMA_ACQUIRE_ONLY", "430,440,450");
+    use("GCM_SEMA_ACQUIRE_MS", "100");
+    use("GCM_RECYCLE_CHASE", "1");
     /* Without this a redirected output gets a line for every wait and event. */
     use("PS3_VERBOSE", "0");
 #ifdef _WIN32

@@ -46,6 +46,13 @@ static const struct { const char* name; int def, min, max; } k_set[LBP_SETTING_C
     [LBP_INVINCIBLE]    = { "invincible", 0, 0, 1 },
     [LBP_ALL_LEVELS]    = { "all_levels", 0, 0, 1 },
     [LBP_HIDE_HUD]      = { "hide_hud", 0, 0, 1 },
+    [LBP_NOCLIP]        = { "noclip", 0, 0, 1 },
+    [LBP_FREE_CAMERA]   = { "free_camera", 0, 0, 1 },
+    [LBP_PAUSE_UNFOCUSED] = { "pause_in_background", 0, 0, 1 },
+    [LBP_MUTE_UNFOCUSED]  = { "mute_in_background", 0, 0, 1 },
+    [LBP_TROPHY_POPUP]    = { "trophy_popup", 1, 0, 1 },
+    [LBP_UNLIMITED_THERMO] = { "unlimited_thermo", 0, 0, 1 },
+    [LBP_UNLOCK_ALL]       = { "unlock_all", 0, 0, 1 },
 };
 static volatile int s_value[LBP_SETTING_COUNT];
 static int s_ready;

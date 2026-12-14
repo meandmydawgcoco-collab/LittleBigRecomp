@@ -29,6 +29,13 @@ typedef enum {
     LBP_JUMP, LBP_WALK_SPEED,               /* percent */
     LBP_FLY, LBP_LIVES, LBP_INVINCIBLE, LBP_ALL_LEVELS, LBP_HIDE_HUD,
     LBP_SKIP_FILMS,
+    LBP_NOCLIP,           /* the left stick moves you through anything */
+    LBP_FREE_CAMERA,      /* the right stick moves the view, L2 and R2 zoom */
+    LBP_PAUSE_UNFOCUSED,  /* the game waits while its window isn't in front */
+    LBP_MUTE_UNFOCUSED,
+    LBP_TROPHY_POPUP,     /* a trophy won shows in the corner */
+    LBP_UNLIMITED_THERMO, /* create mode: the level limits made four times as large */
+    LBP_UNLOCK_ALL,       /* every Popit item in the profile (1.30; unlock.c, on the next start) */
     LBP_SETTING_COUNT
 } lbp_setting_id;
 
@@ -41,6 +48,7 @@ extern lbp_frame_stats lbp_stats;
 
 int  lbp_menu_open(void);              /* the menu has the pad and the keys */
 int  lbp_game_has_focus(void);
+int  lbp_game_in_background(void);
 extern const char* const lbp_source_names[];
 extern const int lbp_source_count;
 void lbp_controls_install(void);

@@ -116,6 +116,9 @@ def hook_cheats():
     entry("000952F0", "        lbp_creature(ctx);\n")
     entry("00092780", "        if (lbp_refuse_state(ctx)) return;\n")
     entry("002746A8", "        if (lbp_switch(ctx)) return;\n")
+    entry("007A3DA0", "        lbp_limits(ctx);\n")   # the level limits are read or written: r4
+    entry("001BA320", "        lbp_camera(ctx);\n")   # the view is set: vr2 from, vr3 to
+    entry("00214AB0", "        lbp_lookat(ctx);\n")   # a look-at matrix from vr2 to vr3
     patch_lifted("ctx->lr = 0x000B7FEC; func_00032518(ctx); DRAIN_TRAMPOLINE(ctx);\n",
                  "        lbp_checkpoint(ctx);\n")
     patch_lifted("\nloc_00487770:\n", "        lbp_mixer_volume(ctx);\n",
@@ -223,6 +226,8 @@ __attribute__((constructor)) static void lbp_pm_register(void)
 def main():
     os.chdir(ROOT)
     what = sys.argv[1:] or ["ppu", "spu"]
+    if what == ["cheats"]:
+        return hook_cheats()
     if set(what) - {"ppu", "spu"}:
         raise SystemExit(__doc__)
     if not EBOOT.is_file():

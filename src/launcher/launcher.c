@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <stdio.h>
 #include <wchar.h>
+#include <string.h>
 
 static wchar_t s_root[MAX_PATH * 2];
 
@@ -69,20 +70,38 @@ int WINAPI wWinMain(HINSTANCE a, HINSTANCE b, PWSTR args, int show)
     if (GetLastError() == ERROR_ALREADY_EXISTS) return stop(L"LittleBigPlanet is already running.");
     GetModuleFileNameW(NULL, s_root, MAX_PATH);
     *wcsrchr(s_root, L'\\') = 0;
-    if (!exists(under(L"build\\LittleBigRecomp.exe")) && exists(under(L"LittleBigRecomp"))) wcscat(s_root, L"\\LittleBigRecomp");
+    /* version.txt (the menu's Game page writes it): "1.30" plays the game as updated */
+    wchar_t top[MAX_PATH * 2];
+    wcscpy(top, s_root);
+    int updated = 0;
+    {
+        char v[8] = { 0 };
+        FILE* f = _wfopen(under(L"version.txt"), L"rb");
+        if (f) { fread(v, 1, sizeof v - 1, f); fclose(f); }
+        updated = !strncmp(v, "1.30", 4) && exists(under(L"v130\\build\\LittleBigRecomp.exe")) && exists(under(L"hdd130"));
+    }
+    if (updated) {
+        wchar_t hdd[MAX_PATH * 3];
+        swprintf(hdd, MAX_PATH * 3, L"%ls\\hdd130", top);
+        wcscat(s_root, L"\\v130");
+        SetEnvironmentVariableW(L"PS3_VFS_ROOT", hdd);
+        SetEnvironmentVariableW(L"PS3_HDD0_ROOT", hdd);
+        SetEnvironmentVariableW(L"PS3_GAME_PATCH", L"1");
+    }
+    if (!updated && !exists(under(L"build\\LittleBigRecomp.exe")) && exists(under(L"LittleBigRecomp"))) wcscat(s_root, L"\\LittleBigRecomp");
     if (!exists(under(L"build\\LittleBigRecomp.exe")))
         return stop(L"The game hasn't been built yet. See README.md for how to build it from your own copy.");
-    if (!exists(under(L"game\\EBOOT.elf")) || !exists(under(L"disc\\PS3_GAME")))
+    if (!exists(under(L"game\\EBOOT.elf")) || (!updated && !exists(under(L"disc\\PS3_GAME"))))
         return stop(L"Your own copy of the game is missing. See README.md for how to add it.");
     SECURITY_ATTRIBUTES share = { sizeof share, NULL, TRUE };
     wchar_t command[MAX_PATH * 8];
-    CreateDirectoryW(under(L"hdd"), NULL);
     CreateDirectoryW(under(L"run"), NULL);
-    if (!exists(under(L"hdd\\PS3_GAME"))) {
+    if (!updated) CreateDirectoryW(under(L"hdd"), NULL);
+    if (!updated && !exists(under(L"hdd\\PS3_GAME"))) {
         swprintf(command, MAX_PATH * 8, L"cmd.exe /d /c mklink /J \"%ls\" \"%ls\"", under(L"hdd\\PS3_GAME"), under(L"disc\\PS3_GAME"));
         run(command, NULL);
     }
-    SetEnvironmentVariableW(L"PS3_VFS_ROOT", under(L"hdd"));
+    if (!updated) SetEnvironmentVariableW(L"PS3_VFS_ROOT", under(L"hdd"));
     find_firmware();
     if (!GetEnvironmentVariableW(L"PS3_DEV_FLASH", command, 2) && GetLastError() == ERROR_ENVVAR_NOT_FOUND)
         return stop(L"The PS3 system files are missing. Install the PS3 firmware in RPCS3 once; this finds it there.");

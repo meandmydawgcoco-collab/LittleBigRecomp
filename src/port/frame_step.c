@@ -93,18 +93,43 @@ static uint32_t guest(uint32_t at)
  * waits a little for its sound. */
 static float film_pace(void)
 {
+#ifdef LBP_V130
+    if (vm_base) return 0.0f;   /* 1.30 keeps Bink's sound list elsewhere, not found yet: at the 30 limit films get the console's rate anyway */
+#endif
     const uint32_t s = guest(0x00AF4408u + 4);
     if (!s) return 0.0f;
     const uint32_t size = guest(s + 8), chunk = 3840u * guest(s + 0x2C);
     uint32_t held = guest(s) - guest(s + 0x18);
     if ((int32_t)held < 0) held += size;
+    { static int log = -1; static double last;
+      if (log < 0) log = getenv("LBP_FILM_LOG") != NULL;
+      if (log && now_ms() - last > 500.0) {
+          last = now_ms();
+          fprintf(stderr, "[film] list %08X size %u chunk %u held %u (w %08X r %08X)\n",
+                  s, size, chunk, held, guest(s), guest(s + 0x18));
+      } }
     return size > 8 * chunk && held > size - 3 * chunk ? 1.1f : 1.0f;
+}
+
+/* Research: LBP_SPLIT=<address> leaves out the main loop's call at that address
+ * every other frame, to tell the calls that move the world from those that draw. */
+static unsigned s_frame_no;
+int lbp_split_skip(unsigned lr)
+{
+    static unsigned want = 1;
+    static double after;   /* LBP_SPLIT_AFTER: seconds from the start before it begins */
+    if (want == 1) {
+        const char* e = getenv("LBP_SPLIT"); want = e ? (unsigned)strtoul(e, NULL, 16) : 0;
+        e = getenv("LBP_SPLIT_AFTER"); after = now_ms() + (e ? atof(e) * 1000.0 : 0.0);
+    }
+    return want && lr == want && (s_frame_no & 1) && now_ms() > after;
 }
 
 /* at the end of a frame */
 void lbp_frame_end(float unused)
 {
     static double beat, woke;
+    s_frame_no++;
     const int limit = lbp_setting(LBP_FPS_LIMIT);
     float step = limit == 30 ? STEP : limit > 0 ? 1000.0f / (float)limit : 1.0f;
     step *= 100.0f / (float)lbp_setting(LBP_GAME_SPEED);
@@ -118,6 +143,14 @@ void lbp_frame_end(float unused)
         s_busy += ((float)busy - s_busy) * 0.05f;
     }
     /* a long stop isn't made up for */
+    /* "Pause in the background": the game waits here, the frame it was on stays up */
+#ifdef _WIN32
+    if (lbp_setting(LBP_PAUSE_UNFOCUSED) && lbp_game_in_background()) {
+        while (lbp_setting(LBP_PAUSE_UNFOCUSED) && lbp_game_in_background()) Sleep(50);
+        now = now_ms();
+        beat = now;
+    }
+#endif
     beat += step;
     if (beat < now - MAKE_UP || beat > now + 200.0) beat = now;
     wait_until(beat);
