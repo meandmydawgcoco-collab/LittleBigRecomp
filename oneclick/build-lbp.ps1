@@ -1,0 +1,182 @@
+# One click: builds LittleBigPlanet for Windows from YOUR OWN game, then puts "Play LittleBigPlanet"
+# on the desktop. Started by "Build LittleBigPlanet.bat".
+#
+# BRING YOUR OWN GAME: nothing from the game is downloaded. It asks for your own disc (an .iso, or a
+# folder with PS3_GAME in it) and your own decrypted EBOOT.elf. It never decrypts anything.
+#
+# Options, for testing: -Root <folder> -Disc <iso or folder> -Eboot <EBOOT.elf> -Ref <tag or commit> -Yes
+param(
+    [string]$Root = 'C:\LittleBigPlanet-PC',
+    [string]$Disc = '',
+    [string]$Eboot = '',
+    [string]$Ref = 'v0.1.1-beta',
+    [switch]$Yes
+)
+$ErrorActionPreference = 'Stop'
+$Repo = 'https://github.com/meandmydawgcoco-collab/LittleBigRecomp'
+$Src = Join-Path $Root 'LittleBigRecomp'
+
+function Say([string]$t) { Write-Host $t -ForegroundColor Cyan }
+function Fail([string]$t) {
+    Write-Host ''
+    Write-Host "Stopped: $t" -ForegroundColor Red
+    if (-not $Yes) { Read-Host 'Press Enter to close' | Out-Null }
+    exit 1
+}
+function Refresh-Path {
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+}
+function Ask([string]$question) {
+    if ($Yes) { return $true }
+    $a = Read-Host "$question (Y/N)"
+    return $a -match '^[Yy]'
+}
+function Run([string]$what, [scriptblock]$cmd) {
+    & $cmd
+    if ($LASTEXITCODE -ne 0) { Fail "$what failed (code $LASTEXITCODE). The messages above say why." }
+}
+
+Write-Host 'Build LittleBigPlanet for Windows  (BRING YOUR OWN GAME)' -ForegroundColor Yellow
+Write-Host '--------------------------------------------------------'
+Write-Host "It goes in $Root. The first build takes about 10 minutes, plus any downloads."
+Write-Host ''
+if ($Root -match ' ') { Fail "the folder '$Root' has a space in it, which the build tools can't handle. Pick one without." }
+
+# ---- 1. the tools the build needs --------------------------------------------------------------
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+function Has-VS {
+    if (-not (Test-Path $vswhere)) { return $false }
+    $p = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    return [bool]$p
+}
+function Find-Python {
+    foreach ($c in @(@('py', '-3'), @('python'))) {
+        try {
+            $v = & $c[0] $c[1..9] -c 'import sys; print(sys.version_info >= (3, 10))' 2>$null
+            if ($v -eq 'True') { return , $c }
+        } catch { }
+    }
+    return $null
+}
+function Has-Vulkan {
+    if ($env:VULKAN_SDK -and (Test-Path (Join-Path $env:VULKAN_SDK 'Include\vulkan\vulkan.h'))) { return $true }
+    return [bool](Get-ChildItem 'C:\VulkanSDK\*\Include\vulkan\vulkan.h' -ErrorAction SilentlyContinue)
+}
+
+$missing = @()
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) { $missing += , @('Git', 'Git.Git', '') }
+if (-not (Find-Python)) { $missing += , @('Python 3.12', 'Python.Python.3.12', '') }
+if (-not (Has-VS)) {
+    $missing += , @('Visual Studio 2022 Build Tools, C++ (a big download, about 3 GB)', 'Microsoft.VisualStudio.2022.BuildTools',
+        '--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended')
+}
+if (-not (Test-Path "$env:ProgramFiles\LLVM\bin\clang-cl.exe")) { $missing += , @('LLVM (clang-cl)', 'LLVM.LLVM', '') }
+if (-not (Has-Vulkan)) { $missing += , @('Vulkan SDK', 'KhronosGroup.VulkanSDK', '') }
+
+if ($missing.Count) {
+    Say 'These free tools are needed and missing:'
+    foreach ($m in $missing) { Write-Host "  - $($m[0])" }
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        Fail 'winget (App Installer, from the Microsoft Store) is needed to install them. Install it, or install the tools above yourself, then run this again.'
+    }
+    if (-not (Ask 'Install them now with winget? Windows may ask for permission for some')) { Fail 'the tools are needed to build.' }
+    foreach ($m in $missing) {
+        Say "Installing $($m[0])..."
+        $wargs = @('install', '--id', $m[1], '-e', '--accept-source-agreements', '--accept-package-agreements')
+        if ($m[2]) { $wargs += @('--override', $m[2]) }
+        & winget @wargs
+    }
+    Refresh-Path
+    $env:VULKAN_SDK = [Environment]::GetEnvironmentVariable('VULKAN_SDK', 'Machine')
+}
+if (-not (Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path "$env:ProgramFiles\Git\cmd\git.exe")) { $env:Path = "$env:ProgramFiles\Git\cmd;$env:Path" }
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Fail 'Git still isn''t there. Restart the PC and run this again.' }
+$py = Find-Python
+if (-not $py) { Fail 'Python 3.10 or newer still isn''t there. Restart the PC and run this again.' }
+if (-not (Has-VS)) { Fail 'Visual Studio''s C++ tools still aren''t there. Restart the PC and run this again.' }
+function Invoke-Python { & (Get-Command $py[0] -CommandType Application | Select-Object -First 1).Source $py[1..9] @args }
+
+# ---- 2. the source --------------------------------------------------------------------------------
+New-Item -ItemType Directory -Force $Root | Out-Null
+if (-not (Test-Path (Join-Path $Src '.git'))) {
+    Say "Downloading the source ($Ref)..."
+    Run 'Downloading the source' { git -c core.longpaths=true clone --quiet $Repo $Src }
+}
+Push-Location $Src
+try {
+    Run 'Getting the release' { git -c core.longpaths=true fetch --quiet --tags origin }
+    Run 'Getting the release' { git -c advice.detachedHead=false checkout --quiet $Ref }
+    Run 'Getting the emulator part' { git -c core.longpaths=true submodule update --init --quiet }
+    Say 'Setting up Python...'
+    Run 'Installing Python packages' { Invoke-Python -m pip install --quiet --disable-pip-version-check -r ps3recomp\requirements.txt }
+
+    # ---- 3. your own game -------------------------------------------------------------------------
+    Add-Type -AssemblyName System.Windows.Forms
+    if (-not (Test-Path 'disc\PS3_GAME')) {
+        if (-not $Disc) {
+            Say 'Pick YOUR OWN LittleBigPlanet disc (Europe, BCES00141): its .iso file.'
+            Write-Host '  (Already extracted? Press Cancel, then pick the folder that has PS3_GAME in it.)'
+            $f = New-Object System.Windows.Forms.OpenFileDialog
+            $f.Title = 'Your own LittleBigPlanet disc (.iso)'; $f.Filter = 'Disc image (*.iso)|*.iso'
+            if ($f.ShowDialog() -eq 'OK') { $Disc = $f.FileName }
+            else {
+                $d = New-Object System.Windows.Forms.FolderBrowserDialog
+                $d.Description = 'The folder of your extracted disc (it has PS3_GAME in it)'
+                if ($d.ShowDialog() -eq 'OK') { $Disc = $d.SelectedPath } else { Fail 'no disc was picked.' }
+            }
+        }
+        if (Test-Path $Disc -PathType Container) {
+            if (-not (Test-Path (Join-Path $Disc 'PS3_GAME'))) { Fail "'$Disc' has no PS3_GAME folder in it." }
+            Say 'Linking your extracted disc...'
+            cmd /d /c mklink /J disc "$Disc" | Out-Null
+        } else {
+            Say 'Extracting your disc...'
+            Run 'Extracting the disc' { Invoke-Python tools\extract_iso.py "$Disc" disc }
+        }
+        if (-not (Test-Path 'disc\PS3_GAME')) { Fail 'the disc has no PS3_GAME folder. Is it LittleBigPlanet?' }
+    }
+    if (-not (Test-Path 'game\EBOOT.elf')) {
+        if (-not $Eboot) {
+            Say 'Pick YOUR OWN decrypted EBOOT.elf (EBOOT.BIN from your disc, decrypted with your own console''s or RPCS3''s files).'
+            $f = New-Object System.Windows.Forms.OpenFileDialog
+            $f.Title = 'Your decrypted EBOOT.elf'; $f.Filter = 'Decrypted EBOOT (*.elf)|*.elf|All files (*.*)|*.*'
+            if ($f.ShowDialog() -eq 'OK') { $Eboot = $f.FileName } else { Fail 'no EBOOT.elf was picked.' }
+        }
+        $head = [IO.File]::ReadAllBytes($Eboot)[0..3]
+        if (-not ($head[0] -eq 0x7F -and $head[1] -eq 0x45 -and $head[2] -eq 0x4C -and $head[3] -eq 0x46)) {
+            Fail 'that EBOOT isn''t decrypted (it doesn''t start like an .elf). Decrypt your own EBOOT.BIN first.'
+        }
+        New-Item -ItemType Directory -Force game | Out-Null
+        Copy-Item $Eboot 'game\EBOOT.elf'
+    }
+
+    # ---- 4. build ---------------------------------------------------------------------------------
+    Say 'Turning the game''s code into C++ (about 2 minutes)...'
+    Run 'Lifting the game' { Invoke-Python tools\relift.py }
+    Say 'Building (about 5 minutes, longer on a slow PC)...'
+    Run 'The build' { cmd /d /c 'tools\build.bat' }
+    if (-not (Test-Path 'build\LittleBigRecomp.exe')) { Fail 'the build made no game.' }
+} finally { Pop-Location }
+
+# ---- 5. the Play button ---------------------------------------------------------------------------
+$play = Join-Path $Root 'Play LittleBigPlanet.exe'
+Copy-Item (Join-Path $Src 'build\launcher\Play LittleBigPlanet.exe') $play -Force
+$desk = [Environment]::GetFolderPath('Desktop')
+$lnk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $desk 'Play LittleBigPlanet.lnk'))
+$lnk.TargetPath = $play; $lnk.WorkingDirectory = $Root; $lnk.Save()
+
+# the launcher finds the PS3 firmware in an RPCS3 folder in one of these places
+$fw = $env:PS3_DEV_FLASH
+if (-not $fw) {
+    foreach ($place in @("$env:USERPROFILE\Downloads", "$env:USERPROFILE\Desktop", "$env:USERPROFILE\Documents", 'C:\')) {
+        $hit = Get-ChildItem $place -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'dev_flash') } | Select-Object -First 1
+        if ($hit) { $fw = $hit.FullName; break }
+    }
+}
+Write-Host ''
+Write-Host 'Done! "Play LittleBigPlanet" is on your desktop.' -ForegroundColor Green
+if (-not $fw) {
+    Write-Host 'One thing left: the PS3 system files. Install RPCS3 (rpcs3.net) in your Downloads, Desktop or' -ForegroundColor Yellow
+    Write-Host 'Documents folder and install the PS3 firmware in it once (File > Install Firmware).' -ForegroundColor Yellow
+}
+if (-not $Yes) { Read-Host 'Press Enter to close' | Out-Null }

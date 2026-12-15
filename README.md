@@ -15,6 +15,22 @@ draw engine.
 
 No game code, assets, keys or game-derived output are in this repository.
 
+## One click on Windows
+
+Download **`LittleBigPlanet-OneClick-Windows.zip`** from the
+[latest release](https://github.com/meandmydawgcoco-collab/LittleBigRecomp/releases/latest), unzip it
+and double-click **`Build LittleBigPlanet.bat`**. It:
+
+1. lists any free build tools you're missing (Git, Python, Visual Studio Build Tools, LLVM, the
+   Vulkan SDK) and installs them with winget if you say yes,
+2. downloads this source into `C:\LittleBigPlanet-PC`,
+3. asks for **your own** disc (the `.iso`, or an extracted folder with `PS3_GAME` in it) and your own
+   decrypted `EBOOT.elf`. It never downloads or decrypts anything from the game,
+4. builds the game (about 10 minutes the first time), and puts **Play LittleBigPlanet** on your desktop.
+
+You also need the PS3 firmware, installed once in [RPCS3](https://rpcs3.net) kept in your Downloads,
+Desktop or Documents folder. The builder tells you if it can't find it.
+
 ## Status
 
 Boots on an Apple-silicon Mac through the first-boot save creation, the
