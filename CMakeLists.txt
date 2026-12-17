@@ -2,7 +2,8 @@
 # onto the ps3recomp runtime (git submodule in ps3recomp/).
 #
 #   python tools/relift.py              # lift game/EBOOT.elf -> src/recomp, src/gen
-#   cmake -S . -B build -G Ninja && cmake --build build        (Windows: tools\build.bat)
+#   cmake -S . -B build -G Ninja && cmake --build build        (Linux, Mac)
+#   tools\build.bat, or oneclick\Build LittleBigPlanet.bat    (Windows: clang-cl and Visual Studio's libraries)
 #   ./build/LittleBigRecomp vfs/PS3_GAME/USRDIR/EBOOT.elf
 cmake_minimum_required(VERSION 3.20)
 
@@ -11,6 +12,14 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 project(LittleBigRecomp C CXX)
+# Windows builds with clang-cl (the options below are clang-cl's). A plain "cmake" in a
+# shell finds LLVM's clang.exe instead and every file then fails with "no such file or
+# directory: '/clang:-march=x86-64-v3'" (issue #3): stop at once and say what to run.
+if(WIN32 AND NOT MSVC)
+    message(FATAL_ERROR "LittleBigRecomp builds on Windows with clang-cl, not ${CMAKE_C_COMPILER}. "
+        "Use \"oneclick\\Build LittleBigPlanet.bat\" (or tools\\build.bat), and delete the build folder "
+        "first: it remembers the compiler.")
+endif()
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_CXX_STANDARD 20)
 
