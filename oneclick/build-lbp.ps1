@@ -4,9 +4,11 @@
 # BRING YOUR OWN GAME: nothing from the game is downloaded. It asks for your own disc (an .iso, or a
 # folder with PS3_GAME in it) and your own decrypted EBOOT.elf. It never decrypts anything.
 #
-# Options, for testing: -Root <folder> -Disc <iso or folder> -Eboot <EBOOT.elf> -Ref <tag or commit> -Yes
+# Options: -Root <folder> -Firmware <RPCS3 folder> -Disc <iso or folder> -Eboot <EBOOT.elf> -Ref <tag or commit> -Yes
+# Without -Root it asks where to install (C:\LittleBigPlanet-PC if you just press Enter).
 param(
     [string]$Root = 'C:\LittleBigPlanet-PC',
+    [string]$Firmware = '',
     [string]$Disc = '',
     [string]$Eboot = '',
     [string]$Ref = 'v0.1.2-beta',
@@ -14,7 +16,6 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $Repo = 'https://github.com/meandmydawgcoco-collab/LittleBigRecomp'
-$Src = Join-Path $Root 'LittleBigRecomp'
 
 function Say([string]$t) { Write-Host $t -ForegroundColor Cyan }
 function Fail([string]$t) {
@@ -54,6 +55,11 @@ function Run([string]$what, [scriptblock]$cmd) {
 
 Write-Host 'Build LittleBigPlanet for Windows  (BRING YOUR OWN GAME)' -ForegroundColor Yellow
 Write-Host '--------------------------------------------------------'
+if (-not $PSBoundParameters.ContainsKey('Root') -and -not $Yes) {
+    $a = Read-Host "Where should it go? Press Enter for $Root, or type a folder (for example D:\Games\LittleBigPlanet)"
+    if ($a.Trim()) { $Root = $a.Trim().Trim('"') }
+}
+$Src = Join-Path $Root 'LittleBigRecomp'
 Write-Host "It goes in $Root. The first build takes about 10 minutes, plus any downloads."
 Write-Host ''
 if ($Root -match ' ') { Fail "the folder '$Root' has a space in it, which the build tools can't handle. Pick one without." }
@@ -187,8 +193,22 @@ $desk = [Environment]::GetFolderPath('Desktop')
 $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $desk 'Play LittleBigPlanet.lnk'))
 $lnk.TargetPath = $play; $lnk.WorkingDirectory = $Root; $lnk.Save()
 
-# the launcher finds the PS3 firmware in an RPCS3 folder in one of these places
+# the launcher finds the PS3 firmware in dev_flash next to it, or in an RPCS3 folder in one of these places
 $fw = $env:PS3_DEV_FLASH
+if (-not $fw -and (Test-Path (Join-Path $Root 'dev_flash'))) { $fw = Join-Path $Root 'dev_flash' }
+if (-not $fw -and -not $Firmware -and -not $Yes) {
+    Write-Host ''
+    $Firmware = Read-Host 'Where is RPCS3 (the folder with dev_flash in it)? Paste it, or press Enter to look in Downloads, Desktop and Documents'
+    $Firmware = $Firmware.Trim().Trim('"')
+}
+if (-not $fw -and $Firmware) {
+    $flash = if ((Split-Path $Firmware -Leaf) -eq 'dev_flash') { $Firmware } else { Join-Path $Firmware 'dev_flash' }
+    if (Test-Path $flash) {
+        # a link, not a copy: dev_flash next to "Play LittleBigPlanet" is the first place the launcher looks
+        cmd /d /c "mklink /J `"$(Join-Path $Root 'dev_flash')`" `"$flash`"" | Out-Null
+        if (Test-Path (Join-Path $Root 'dev_flash')) { $fw = $flash; Say "Using the PS3 system files in $flash" }
+    } else { Write-Host "No dev_flash in $Firmware, so it looks in the usual places instead." -ForegroundColor Yellow }
+}
 if (-not $fw) {
     foreach ($place in @("$env:USERPROFILE\Downloads", "$env:USERPROFILE\Desktop", "$env:USERPROFILE\Documents", 'C:\')) {
         $hit = Get-ChildItem $place -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'dev_flash') } | Select-Object -First 1
