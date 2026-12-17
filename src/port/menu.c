@@ -400,10 +400,33 @@ static float text(float x, float y, float size, int bold, int align, ink c, cons
     return (float)e.cx / s_scale;
 }
 
-/* a button as it looks on an Xbox controller; returns its width */
-static float glyph_width(const char* name) { return strlen(name) == 1 ? 24.0f : 18.0f + 8.6f * (float)strlen(name); }
+/* with a DualShock 4 or DualSense plugged in (cellPad reads them as Xbox pads), an Xbox button's
+ * PlayStation name; any other name stays */
+extern int ps3_pad_playstation(void);
+static const char* ps_name(const char* name)
+{
+    static const char* const map[][2] = {
+        { "A", "Cross" }, { "B", "Circle" }, { "X", "Square" }, { "Y", "Triangle" }, { "LB", "L1" }, { "RB", "R1" },
+        { "LT", "L2" }, { "RT", "R2" }, { "Left stick press", "L3" }, { "Right stick press", "R3" },
+        { "Menu", "Options" }, { "View", "Share" } };
+    if (!ps3_pad_playstation()) return name;
+    for (size_t i = 0; i < sizeof map / sizeof map[0]; i++)
+        if (!strcmp(name, map[i][0])) return map[i][1];
+    return name;
+}
+
+/* a button as it looks on an Xbox controller (or a PlayStation one: ps_name); returns its width */
+static float glyph_width(const char* name)
+{
+    name = ps_name(name);
+    return strlen(name) == 1 ? 24.0f : 18.0f + 8.6f * (float)strlen(name);
+}
 static float glyph(float x, float y, const char* name)
 {
+    static const struct { const char* n; ink c; } ps[] = {
+        { "Cross", { 0.400f, 0.560f, 0.950f, 1 } }, { "Circle", { 0.930f, 0.330f, 0.330f, 1 } },
+        { "Square", { 0.880f, 0.500f, 0.780f, 1 } }, { "Triangle", { 0.300f, 0.780f, 0.640f, 1 } } };
+    name = ps_name(name);
     static const struct { const char* n; ink c; } face[] = {
         { "A", { 0.420f, 0.750f, 0.270f, 1 } }, { "B", { 0.890f, 0.260f, 0.230f, 1 } },
         { "X", { 0.220f, 0.530f, 0.900f, 1 } }, { "Y", { 0.960f, 0.750f, 0.180f, 1 } } };
@@ -412,6 +435,12 @@ static float glyph(float x, float y, const char* name)
     int i = 0;
     for (; name[i] && i < 31; i++) w[i] = (wchar_t)name[i];
     w[i] = 0;
+    for (i = 0; i < 4; i++)
+        if (!strcmp(name, ps[i].n)) {
+            box(x, y - 12, wide, 24, 12, ps[i].c);
+            text(x + wide / 2, y, 15, 1, 1, DARK, w);
+            return wide;
+        }
     for (i = 0; i < 4; i++)
         if (!strcmp(name, face[i].n)) {
             box(x, y - 12, 24, 24, 12, face[i].c);
