@@ -23,6 +23,22 @@ function Fail([string]$t) {
     if (-not $Yes) { Read-Host 'Press Enter to close' | Out-Null }
     exit 1
 }
+function Get-DiscId([string]$sfo) {
+    # TITLE_ID out of PARAM.SFO: header 0x14 bytes, then 16-byte entries (key, format, length, max, data)
+    if (-not (Test-Path $sfo)) { return $null }
+    $b = [IO.File]::ReadAllBytes($sfo)
+    if ($b.Length -lt 0x14 -or [BitConverter]::ToUInt32($b, 0) -ne 0x46535000) { return $null }
+    $keys = [BitConverter]::ToUInt32($b, 8); $data = [BitConverter]::ToUInt32($b, 12); $n = [BitConverter]::ToUInt32($b, 16)
+    for ($i = 0; $i -lt $n; $i++) {
+        $e = 0x14 + 16 * $i
+        $k = $keys + [BitConverter]::ToUInt16($b, $e); $end = [Array]::IndexOf($b, [byte]0, [int]$k)
+        if ([Text.Encoding]::ASCII.GetString($b, $k, $end - $k) -eq 'TITLE_ID') {
+            $v = $data + [BitConverter]::ToUInt32($b, $e + 12); $len = [BitConverter]::ToUInt32($b, $e + 4)
+            return [Text.Encoding]::ASCII.GetString($b, $v, $len).TrimEnd([char]0)
+        }
+    }
+    return $null
+}
 function Refresh-Path {
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 }
@@ -134,6 +150,12 @@ try {
             Run 'Extracting the disc' { Invoke-Python tools\extract_iso.py "$Disc" disc }
         }
         if (-not (Test-Path 'disc\PS3_GAME')) { Fail 'the disc has no PS3_GAME folder. Is it LittleBigPlanet?' }
+    }
+    # the port is built from one disc's code (Europe, BCES00141): say so now, not halfway through the build
+    $id = Get-DiscId 'disc\PS3_GAME\PARAM.SFO'
+    if ($id -and $id -ne 'BCES00141') {
+        Fail ("this disc is $id. The port only works with the European disc (BCES00141) for now: the game's code " +
+              'is different on other discs. Asked for in github.com/meandmydawgcoco-collab/LittleBigRecomp/issues')
     }
     if (-not (Test-Path 'game\EBOOT.elf')) {
         if (-not $Eboot) {
