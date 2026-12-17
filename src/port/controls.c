@@ -63,6 +63,29 @@ static void map_pad(int port, const ps3_host_pad* pad, ps3_pad_report* out)
         memcpy(swap ? &out->lx : &out->rx, r, 2);
         if ((b & (MENU | VIEW)) == (MENU | VIEW)) held_back[port] = 1;   /* opens the menu */
     }
+    {   /* View + Menu opens the settings menu, and fingers seldom press both in the same
+         * moment. So Menu (the game's Start) or View (Select) alone reaches the game only
+         * after a short wait in which the other didn't join it; a quick tap still arrives,
+         * just that much later. Otherwise the first of the two opens the game's own pause
+         * screen behind the settings menu. */
+        enum { GRACE_MS = 150, TAP_MS = 120 };
+        static ULONGLONG solo_since[4], tap_until[4];
+        static unsigned short solo[4], tap[4];
+        const ULONGLONG ms = GetTickCount64();
+        const unsigned short mv = b & (MENU | VIEW);
+        if (mv == (MENU | VIEW)) solo[port] = 0, tap[port] = 0;
+        else if (mv) {
+            if (solo[port] != mv) { solo[port] = mv; solo_since[port] = ms; }
+            if (ms - solo_since[port] < GRACE_MS) b &= (unsigned short)~mv;
+        } else if (solo[port]) {
+            if (ms - solo_since[port] < GRACE_MS) { tap[port] = solo[port]; tap_until[port] = ms + TAP_MS; }
+            solo[port] = 0;
+        }
+        if (tap[port]) {
+            if (ms < tap_until[port] && !mv) b |= tap[port];
+            else tap[port] = 0;
+        }
+    }
     unsigned short p = 0;
     if (b & UP) p |= P_UP;
     if (b & DOWN) p |= P_DOWN;

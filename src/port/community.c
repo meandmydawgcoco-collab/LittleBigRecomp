@@ -253,7 +253,7 @@ static DWORD WINAPI getting(LPVOID arg)
     if (n) {
         strcpy(s_ready, root);
         if (missing) swprintf(s_say, 160, L"Ready, though %d of its pictures or objects are lost. A again restarts into it.", missing);
-        else wcscpy(s_say, L"Ready. Press A again: the game restarts, then go to Story, The Gardens, First Steps.");
+        else wcscpy(s_say, L"Ready. Choose it again to restart, then go to Story, The Gardens, First Steps.");
     }
     free(names);
     free(root);

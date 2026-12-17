@@ -146,6 +146,7 @@ static const row k_cheats[] = {
 static const row k_game[] = {
     TOGGLE(L"Skip the opening films", LBP_SKIP_FILMS, L"Goes straight to the game from the next start."),
     TOGGLE(L"Show trophies as you win them", LBP_TROPHY_POPUP, L"A note in the corner for a few seconds. The Trophies page lists them all."),
+    TOGGLE(L"Pause while this menu is open", LBP_PAUSE_IN_MENU, L"The game waits until you close the menu, so nothing happens to you meanwhile."),
     TOGGLE(L"Pause in the background", LBP_PAUSE_UNFOCUSED, L"The game waits while another window is in front."),
     TOGGLE(L"Mute in the background", LBP_MUTE_UNFOCUSED, L"No sound while another window is in front."),
     ACTION(L"Switch game version", act_version,
@@ -422,6 +423,7 @@ static float glyph(float x, float y, const char* name)
     return wide;
 }
 
+static volatile LONG s_kb;   /* 1: the keyboard or mouse was used last, so the hints show keys */
 #define PANEL_W 820.0f
 #define PANEL_H 560.0f
 #define ROW_H   42.0f
@@ -582,6 +584,16 @@ static void draw_menu(void)
     if (rows) text(px + 32, py + PANEL_H - 78, 16, 0, 0, s_note[0] ? ACCENT : SOFT, s_note[0] ? s_note : rows[s_at[s_tab]].help);
     float x = px + 32;
     const float y = py + PANEL_H - 36;
+    if (s_kb) {   /* the last thing used was the keyboard or the mouse: its keys, not the pad's */
+        if (LEVELS) { x += glyph(x, y, "PgUp") + 6; x += glyph(x, y, "PgDn") + 8; }
+        else { x += glyph(x, y, "Q") + 6; x += glyph(x, y, "E") + 8; }
+        x += text(x, y, 16, 0, 0, SOFT, L"Page") + 26;
+        x += glyph(x, y, "Enter") + 8; x += text(x, y, 16, 0, 0, SOFT, L"Choose") + 26;
+        if (!TROPHIES) { x += glyph(x, y, "Del") + 8; x += text(x, y, 16, 0, 0, SOFT, rows ? L"Original value" : L"Surprise me") + 26; }
+        if (LEVELS) x += text(x, y, 16, 0, 0, SOFT, L"Type to search") + 26;
+        x += glyph(x, y, "Esc") + 8; text(x, y, 16, 0, 0, SOFT, rows ? L"Back to the game" : L"Back");
+        return;
+    }
     x += glyph(x, y, "LB") + 6; x += glyph(x, y, "RB") + 8; x += text(x, y, 16, 0, 0, SOFT, L"Page") + 26;
     x += glyph(x, y, "A") + 8; x += text(x, y, 16, 0, 0, SOFT, L"Choose") + 26;
     if (!TROPHIES) { x += glyph(x, y, "X") + 8; x += text(x, y, 16, 0, 0, SOFT, rows ? L"Original value" : L"Surprise me") + 26; }
@@ -651,11 +663,13 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
     if (m == WM_MOUSEACTIVATE) return MA_NOACTIVATE;   /* the game keeps the keyboard */
     if (m == WM_LBUTTONDOWN && s_open) {
+        if (!s_kb) s_kb = 1;
         click((short)LOWORD(l), (short)HIWORD(l));
         s_redraw = 1;
         return 0;
     }
     if (m == WM_MOUSEWHEEL && s_open) {
+        if (!s_kb) s_kb = 1;
         move_to(s_at[s_tab] + ((short)HIWORD(w) > 0 ? -1 : 1));
         s_redraw = 1;
         return 0;
@@ -669,8 +683,9 @@ enum { K_UP = 1, K_DOWN = 2, K_LEFT = 4, K_RIGHT = 8, K_OK = 16, K_BACK = 32, K_
 
 static int key_down(unsigned k)
 {
-    if (k == VK_F1 || (k == VK_ESCAPE && !s_open)) { InterlockedOr(&s_keys, K_MENU); return 1; }
+    if (k == VK_F1 || (k == VK_ESCAPE && !s_open)) { s_kb = 1; s_redraw = 1; InterlockedOr(&s_keys, K_MENU); return 1; }
     if (!s_open) return 0;
+    if (!s_kb) { s_kb = 1; s_redraw = 1; }
     if (LEVELS && ((k >= 'A' && k <= 'Z') || (k >= '0' && k <= '9') || k == VK_BACK || (k == VK_SPACE && s_search[0]))) {
         s_typed[s_typed_in & 15] = k == VK_BACK ? 8 : k >= 'A' && k <= 'Z' ? (LONG)k + 32 : (LONG)k;
         InterlockedIncrement(&s_typed_in);
@@ -686,6 +701,7 @@ static int key_down(unsigned k)
 }
 
 typedef DWORD (WINAPI *get_state)(DWORD, XINPUT_STATE*);
+unsigned ps3_test_xbuttons(void);   /* cellPad.c: XPAD_FILE test presses */
 static int pad_keys(get_state get)
 {
     static DWORD next_look[4];
@@ -693,15 +709,20 @@ static int pad_keys(get_state get)
     static ULONGLONG since;
     int now = 0;
     const DWORD t = GetTickCount();
-    for (DWORD i = 0; get && i < 4; i++) {
+    for (DWORD i = 0; i < 4; i++) {
         XINPUT_STATE s;
-        if (next_look[i] && (int)(t - next_look[i]) < 0) continue;
-        if (get(i, &s) != ERROR_SUCCESS) { next_look[i] = t + 1500; continue; }
+        const unsigned fake = i == 0 ? ps3_test_xbuttons() : 0;   /* XPAD_FILE tests: a pad even if none is plugged in */
+        if (fake) memset(&s, 0, sizeof s);
+        else if (next_look[i] && (int)(t - next_look[i]) < 0) continue;
+        else if (!get || get(i, &s) != ERROR_SUCCESS) { next_look[i] = t + 1500; continue; }
         next_look[i] = 0;
         const XINPUT_GAMEPAD* g = &s.Gamepad;
-        const WORD b = g->wButtons;
+        const WORD b = (WORD)(g->wButtons | fake);
         if ((b & (XINPUT_GAMEPAD_START | XINPUT_GAMEPAD_BACK)) == (XINPUT_GAMEPAD_START | XINPUT_GAMEPAD_BACK)) now |= K_MENU;
         if (!s_open) continue;
+        if (s_kb && (b || g->sThumbLY > 18000 || g->sThumbLY < -18000 || g->sThumbLX > 18000 || g->sThumbLX < -18000)) {
+            s_kb = 0; s_redraw = 1;   /* the pad again: its buttons in the hints */
+        }
         if ((b & XINPUT_GAMEPAD_DPAD_UP) || g->sThumbLY > 18000) now |= K_UP;
         if ((b & XINPUT_GAMEPAD_DPAD_DOWN) || g->sThumbLY < -18000) now |= K_DOWN;
         if ((b & XINPUT_GAMEPAD_DPAD_LEFT) || g->sThumbLX < -18000) now |= K_LEFT;
@@ -713,7 +734,9 @@ static int pad_keys(get_state get)
         if (b & XINPUT_GAMEPAD_LEFT_SHOULDER) now |= K_PREV;
         if (b & XINPUT_GAMEPAD_RIGHT_SHOULDER) now |= K_NEXT;
     }
-    if (!lbp_game_has_focus()) { before = now; return 0; }
+    static int testing = -1;   /* XPAD_FILE tests drive the menu while the window is behind the terminal */
+    if (testing < 0) testing = getenv("XPAD_FILE") != NULL;
+    if (!lbp_game_has_focus() && !testing) { before = now; return 0; }
     int out = now & ~before;
     /* a direction held down repeats */
     const ULONGLONG ms = GetTickCount64();

@@ -9,7 +9,7 @@ param(
     [string]$Root = 'C:\LittleBigPlanet-PC',
     [string]$Disc = '',
     [string]$Eboot = '',
-    [string]$Ref = 'v0.1.1-beta',
+    [string]$Ref = 'v0.1.2-beta',
     [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'

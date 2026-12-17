@@ -145,11 +145,15 @@ void lbp_frame_end(float unused)
     /* a long stop isn't made up for */
     /* "Pause in the background": the game waits here, the frame it was on stays up */
 #ifdef _WIN32
-    if (lbp_setting(LBP_PAUSE_UNFOCUSED) && lbp_game_in_background()) {
-        while (lbp_setting(LBP_PAUSE_UNFOCUSED) && lbp_game_in_background()) Sleep(50);
+    /* ... and "Pause while this menu is open" (not during films: their sound runs on) */
+#define LBP_HOLD() ((lbp_setting(LBP_PAUSE_UNFOCUSED) && lbp_game_in_background()) || \
+                    (lbp_setting(LBP_PAUSE_IN_MENU) && lbp_menu_open() && film <= 0.0f))
+    if (LBP_HOLD()) {
+        while (LBP_HOLD()) Sleep(15);
         now = now_ms();
         beat = now;
     }
+#undef LBP_HOLD
 #endif
     beat += step;
     if (beat < now - MAKE_UP || beat > now + 200.0) beat = now;

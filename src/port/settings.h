@@ -36,6 +36,7 @@ typedef enum {
     LBP_TROPHY_POPUP,     /* a trophy won shows in the corner */
     LBP_UNLIMITED_THERMO, /* create mode: the level limits made four times as large */
     LBP_UNLOCK_ALL,       /* every Popit item in the profile (1.30; unlock.c, on the next start) */
+    LBP_PAUSE_IN_MENU,    /* the game waits while the settings menu is open */
     LBP_SETTING_COUNT
 } lbp_setting_id;
 
