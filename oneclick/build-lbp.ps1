@@ -11,7 +11,7 @@ param(
     [string]$Firmware = '',
     [string]$Disc = '',
     [string]$Eboot = '',
-    [string]$Ref = 'v0.1.3-beta',
+    [string]$Ref = 'v0.1.4-beta',
     [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
@@ -27,7 +27,8 @@ function Fail([string]$t) {
 function Get-DiscId([string]$sfo) {
     # TITLE_ID out of PARAM.SFO: header 0x14 bytes, then 16-byte entries (key, format, length, max, data)
     if (-not (Test-Path $sfo)) { return $null }
-    $b = [IO.File]::ReadAllBytes($sfo)
+    # .NET reads relative paths from the folder the script was started in, not PowerShell's: give it the full path
+    $b = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $sfo).ProviderPath)
     if ($b.Length -lt 0x14 -or [BitConverter]::ToUInt32($b, 0) -ne 0x46535000) { return $null }
     $keys = [BitConverter]::ToUInt32($b, 8); $data = [BitConverter]::ToUInt32($b, 12); $n = [BitConverter]::ToUInt32($b, 16)
     for ($i = 0; $i -lt $n; $i++) {
@@ -125,6 +126,8 @@ if (-not (Test-Path (Join-Path $Src '.git'))) {
     Run 'Downloading the source' { git -c core.longpaths=true clone --quiet $Repo $Src }
 }
 Push-Location $Src
+# .NET file calls use the process's folder: keep it the same as PowerShell's
+[Environment]::CurrentDirectory = (Get-Location).ProviderPath
 try {
     Run 'Getting the release' { git -c core.longpaths=true fetch --quiet --tags origin }
     Run 'Getting the release' { git -c advice.detachedHead=false checkout --quiet $Ref }
@@ -170,7 +173,7 @@ try {
             $f.Title = 'Your decrypted EBOOT.elf'; $f.Filter = 'Decrypted EBOOT (*.elf)|*.elf|All files (*.*)|*.*'
             if ($f.ShowDialog() -eq 'OK') { $Eboot = $f.FileName } else { Fail 'no EBOOT.elf was picked.' }
         }
-        $head = [IO.File]::ReadAllBytes($Eboot)[0..3]
+        $head = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $Eboot).ProviderPath)[0..3]
         if (-not ($head[0] -eq 0x7F -and $head[1] -eq 0x45 -and $head[2] -eq 0x4C -and $head[3] -eq 0x46)) {
             Fail 'that EBOOT isn''t decrypted (it doesn''t start like an .elf). Decrypt your own EBOOT.BIN first.'
         }
