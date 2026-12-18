@@ -193,6 +193,13 @@ __attribute__((constructor)) static void lbp_pm_register(void)
     # ---- WWS job modules, compressed inside data.sdat -----------------------
     fresh("analysis/jobmods")
     tool("extract_jobmods.py", "--usrdir", "disc/PS3_GAME/USRDIR", "--out", "analysis/jobmods")
+    if not any(Path("analysis/jobmods").glob("jobmod_*.bin")):
+        sdat = Path("disc/PS3_GAME/USRDIR/data.sdat")
+        why = (f"{sdat} is missing" if not sdat.exists() else
+               f"{sdat} is {sdat.stat().st_size:,} bytes (the disc's is 884,400) and holds no job code")
+        sys.exit(f"\nThe game's SPU job code comes from your disc's data.sdat, but {why}.\n"
+                 "The extracted disc looks incomplete or damaged. Delete the 'disc' folder (or link) and run the\n"
+                 "build again to extract it from your .iso, or pick a full extracted copy of the disc.")
     tool("lift_jobmods.py", "--jobmods", "analysis/jobmods", "--out", "src/spu_gen/jobmods",
          "--register", "src/spu_gen/jobmods_register.c")
 
