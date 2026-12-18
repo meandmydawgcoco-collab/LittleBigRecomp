@@ -145,3 +145,7 @@ and SDL2 (`brew install sdl2`).
 - `AUDIO_WAV=<file>` writes the final mix as raw f32le stereo 48 kHz;
   `AUDIO_UNDERRUN=1` logs each time the host audio queue ran dry.
 - `tools/ppcdis.py`, `tools/fnstrings.py`, `tools/peek.sh` (tile frame dumps).
+
+## Request a feature
+
+Is there something you'd like to see? [Open an issue](https://github.com/meandmydawgcoco-collab/LittleBigRecomp/issues/new) and describe it. Feature requests are shared across all of these game ports, and we'll try to add them to every game, not just this one.
