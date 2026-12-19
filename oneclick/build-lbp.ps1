@@ -11,7 +11,7 @@ param(
     [string]$Firmware = '',
     [string]$Disc = '',
     [string]$Eboot = '',
-    [string]$Ref = 'v0.1.6-beta',
+    [string]$Ref = 'v0.1.7-beta',
     [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
@@ -179,6 +179,14 @@ try {
         }
         New-Item -ItemType Directory -Force game | Out-Null
         Copy-Item $Eboot 'game\EBOOT.elf'
+    }
+
+    # the disc's own EBOOT, not the 1.30 update's (what RPCS3 runs once the update's in): the lift fails halfway
+    # with any other one. A wrong one is set aside, so the next run asks again
+    Invoke-Python tools\relift.py check
+    if ($LASTEXITCODE -ne 0) {
+        Move-Item -Force 'game\EBOOT.elf' 'game\EBOOT.elf.not-the-disc'
+        Fail 'that EBOOT.elf can''t be used (the line above says why). Run this again and pick the one from your disc.'
     }
 
     # ---- 4. build ---------------------------------------------------------------------------------

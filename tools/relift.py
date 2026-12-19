@@ -51,6 +51,30 @@ def guest_bytes(address, count):
     raise SystemExit(f"0x{address:X} isn't in {EBOOT}: is it BCES00141's, disc v02.00?")
 
 
+# the disc's own EBOOT (BCES00141, v02.00) at two of the places the port hooks: the lifted code is patched there,
+# so any other EBOOT fails halfway thru the lift w/ "not in exactly one lifted file". The 1.30 update's EBOOT (what
+# RPCS3 runs once the update's installed, in dev_hdd0/game/BCES00141/USRDIR) has other code at both
+DISC_CODE = {0x145654: "83ba00042f9d0000", 0x23078: "7c6c42e6485f596d"}
+UPDATE_130_CODE = {0x145654: "8069002848480401", 0x23078: "7c0802a6fbe10088"}
+
+
+def eboot_problem():
+    """None when game/EBOOT.elf is the disc's v02.00 one, else what it is, for the player"""
+    def code(address):
+        try:
+            return guest_bytes(address, 8).hex()
+        except SystemExit:
+            return None
+    if all(code(a) == want for a, want in DISC_CODE.items()):
+        return None
+    if all(code(a) == want for a, want in UPDATE_130_CODE.items()):
+        return ("this EBOOT.elf is from the game's 1.30 update (dev_hdd0/game/BCES00141 in RPCS3), not from the disc. "
+                "The port is made from the disc's own EBOOT: decrypt PS3_GAME/USRDIR/EBOOT.BIN from your disc "
+                "(or the .iso) and pick that one.")
+    return ("this EBOOT.elf isn't the European disc's (BCES00141, v02.00): the port is made from that one only. "
+            "Decrypt PS3_GAME/USRDIR/EBOOT.BIN from your own disc (not an update's or another region's) and pick it.")
+
+
 def fingerprint(data):
     """FNV-1a, how the runtime tells SPU programs apart"""
     h = 1469598103934665603
@@ -235,6 +259,13 @@ def main():
     what = sys.argv[1:] or ["ppu", "spu"]
     if what == ["cheats"]:
         return hook_cheats()
+    if what == ["check"]:
+        # the one-click build asks this before lifting: code 3 and the reason when it's the wrong EBOOT
+        problem = eboot_problem() if EBOOT.is_file() and EBOOT.read_bytes()[:4] == b"\x7fELF" else f"{EBOOT} isn't a decrypted EBOOT"
+        if problem:
+            print(problem)
+            raise SystemExit(3)
+        return print(f"{EBOOT}: the disc's v02.00 code, good")
     if set(what) - {"ppu", "spu"}:
         raise SystemExit(__doc__)
     if not EBOOT.is_file():
@@ -244,6 +275,8 @@ def main():
     if "spu" in what and not Path("disc/PS3_GAME/USRDIR").is_dir():
         raise SystemExit("disc/PS3_GAME/USRDIR is missing: run tools/extract_iso.py first (see README)")
     if "ppu" in what:
+        if problem := eboot_problem():
+            raise SystemExit(problem)
         lift_ppu()
     if "spu" in what:
         lift_spu()
