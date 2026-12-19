@@ -1,5 +1,11 @@
 # LittleBigRecomp
 
+> [!WARNING]
+> **NEVER run random, untrusted PowerShell scripts from strangers.** Not from issues, comments, Discord or videos.
+> A command like `iex (irm ...)` downloads and runs a program from someone else's site, and can take over your PC.
+> This project never asks you to paste one: the only PowerShell it uses is in its own files and releases.
+> If a comment tells you to run one, don't, and report it.
+
 A static recompilation of **LittleBigPlanet** (PS3, BCES00141, disc v02.00) to a
 native macOS arm64 or Windows x86_64 executable. The game's PowerPC code is lifted to C++ ahead of
 time, and so is every SPU program it runs (FMOD, Bink, the WWS physics/job
