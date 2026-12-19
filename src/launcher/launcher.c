@@ -151,6 +151,31 @@ static void find_firmware(void)
     if (ask_firmware(found)) SetEnvironmentVariableW(L"PS3_DEV_FLASH", found);
 }
 
+/* the game's own window: shown, not owned by another */
+typedef struct { DWORD pid; HWND found; } window_hunt;
+static BOOL CALLBACK find_window(HWND h, LPARAM p)
+{
+    window_hunt* w = (window_hunt*)p;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(h, &pid);
+    if (pid != w->pid || !IsWindowVisible(h) || GetWindow(h, GW_OWNER)) return TRUE;
+    w->found = h;
+    return FALSE;
+}
+
+/* Windows lets only the program in front put another in front, and after the menu's Levels page restarts
+ * the game that is nobody, so the new game stayed behind until clicked (#10). A key press makes this
+ * program the one with the last input, which Windows accepts. Alt, as it does nothing in the game. */
+static void bring_forward(DWORD pid)
+{
+    window_hunt w = { pid, NULL };
+    EnumWindows(find_window, (LPARAM)&w);
+    if (!w.found) return;
+    keybd_event(VK_MENU, 0, 0, 0);
+    SetForegroundWindow(w.found);
+    keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
+}
+
 static DWORD run(wchar_t* command, HANDLE log)
 {
     STARTUPINFOW si = { .cb = sizeof si, .dwFlags = STARTF_USESTDHANDLES, .hStdOutput = log, .hStdError = log };
@@ -158,6 +183,15 @@ static DWORD run(wchar_t* command, HANDLE log)
     DWORD code = 1;
     if (!CreateProcessW(NULL, command, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, s_root, &si, &pi)) return 1;
     AllowSetForegroundWindow(pi.dwProcessId);
+    /* up to a minute for the game's window to open, then it's brought to the front once */
+    for (int waited = 0; waited < 60000 && WaitForSingleObject(pi.hProcess, 250) == WAIT_TIMEOUT; waited += 250) {
+        window_hunt w = { pi.dwProcessId, NULL };
+        EnumWindows(find_window, (LPARAM)&w);
+        if (!w.found) continue;
+        Sleep(500);     /* the game sets up its full screen right after the window opens */
+        if (GetForegroundWindow() != w.found) bring_forward(pi.dwProcessId);
+        break;
+    }
     WaitForSingleObject(pi.hProcess, INFINITE);
     GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hThread);

@@ -533,7 +533,7 @@ static void draw_levels(float px, float py)
     wchar_t say[160];
     if (!n) {
         text(px + PANEL_W / 2, rows_y() + 120, 20, 1, 1, SOFT, s_search[0] ? L"Nothing has that name." : L"There is no list of levels yet.");
-        if (!s_search[0]) text(px + PANEL_W / 2, rows_y() + 152, 16, 0, 1, SOFT, L"docs/LEVELS.md says how to make one.");
+        if (!s_search[0]) text(px + PANEL_W / 2, rows_y() + 152, 16, 0, 1, SOFT, L"Run \x201CGet Community Levels.bat\x201D beside Play LittleBigPlanet: one click.");
     }
     for (int i = top; i < n && i < top + SHOWN; i++) {
         const lbp_level* lv = lbp_levels_at(i);

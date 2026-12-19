@@ -11,7 +11,7 @@ param(
     [string]$Firmware = '',
     [string]$Disc = '',
     [string]$Eboot = '',
-    [string]$Ref = 'v0.1.11-beta',
+    [string]$Ref = 'v0.1.12-beta',
     [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
@@ -211,6 +211,8 @@ Copy-Item (Join-Path $Src 'build\launcher\Play LittleBigPlanet.exe') $play -Forc
 $desk = [Environment]::GetFolderPath('Desktop')
 $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $desk 'Play LittleBigPlanet.lnk'))
 $lnk.TargetPath = $play; $lnk.WorkingDirectory = $Root; $lnk.Save()
+# the community levels' one click, beside the Play button (the menu's Levels page points at it)
+foreach ($f in 'Get Community Levels.bat', 'get-levels.ps1') { Copy-Item (Join-Path $Src "oneclick\$f") (Join-Path $Root $f) -Force }
 
 # the launcher finds the PS3 firmware in dev_flash next to it, or in an RPCS3 folder in one of these places
 $fw = $env:PS3_DEV_FLASH
@@ -241,5 +243,13 @@ Write-Host 'Done! "Play LittleBigPlanet" is on your desktop.' -ForegroundColor G
 if (-not $fw) {
     Write-Host 'One thing left: the PS3 system files. Install the PS3 firmware in RPCS3 once (File > Install Firmware).' -ForegroundColor Yellow
     Write-Host 'If "Play LittleBigPlanet" can''t find RPCS3 by itself, it asks for its folder the first time.' -ForegroundColor Yellow
+}
+# ---- 6. the community levels' list, once ----------------------------------------------------------
+if (-not (Test-Path (Join-Path $Src 'levels\list.tsv'))) {
+    Write-Host ''
+    Say 'The menu''s Levels page can download and play levels other players made. It needs a list of them first.'
+    if (Ask 'Get the list now? It takes about 15 to 30 minutes (or later: run "Get Community Levels.bat")') {
+        & (Join-Path $Root 'get-levels.ps1') -Root $Root -Yes
+    } else { Write-Host "Later: run `"Get Community Levels.bat`" in $Root" }
 }
 if (-not $Yes) { Read-Host 'Press Enter to close' | Out-Null }
