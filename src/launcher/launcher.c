@@ -204,6 +204,10 @@ int WINAPI wWinMain(HINSTANCE a, HINSTANCE b, PWSTR args, int show)
         run(command, NULL);
     }
     if (!updated) SetEnvironmentVariableW(L"PS3_VFS_ROOT", under(L"hdd"));
+    /* every texture's whole data is checked for changes each frame: the faster sampled check misses some
+     * of LittleBigPlanet's texture updates, and they blink (#4). PS3RECOMP_ENG_TEXHASH_FULL=0 turns it off. */
+    if (!GetEnvironmentVariableW(L"PS3RECOMP_ENG_TEXHASH_FULL", command, 2) && GetLastError() == ERROR_ENVVAR_NOT_FOUND)
+        SetEnvironmentVariableW(L"PS3RECOMP_ENG_TEXHASH_FULL", L"1");
     find_firmware();
     if (!GetEnvironmentVariableW(L"PS3_DEV_FLASH", command, 2) && GetLastError() == ERROR_ENVVAR_NOT_FOUND)
         return stop(L"The PS3 system files are missing. Install the PS3 firmware in RPCS3 once (File > Install Firmware), then start this again and pick RPCS3's folder.");

@@ -11,7 +11,7 @@ param(
     [string]$Firmware = '',
     [string]$Disc = '',
     [string]$Eboot = '',
-    [string]$Ref = 'v0.1.10-beta',
+    [string]$Ref = 'v0.1.11-beta',
     [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
@@ -153,7 +153,15 @@ try {
         if (Test-Path $Disc -PathType Container) {
             if (-not (Test-Path (Join-Path $Disc 'PS3_GAME'))) { Fail "'$Disc' has no PS3_GAME folder in it." }
             Say 'Linking your extracted disc...'
-            cmd /d /c mklink /J disc "$Disc" | Out-Null
+            cmd /d /c mklink /J disc "$Disc" 2>$null | Out-Null
+            # a junction can only point at a local drive (#12): from a network drive the disc is copied instead
+            if (-not (Test-Path 'disc\PS3_GAME')) {
+                if (Test-Path 'disc') { cmd /d /c rmdir disc 2>$null | Out-Null }
+                Say "That drive can't be linked to, so your disc is copied instead (a few GB, a few minutes)..."
+                robocopy "$Disc" disc /E /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
+                if ($LASTEXITCODE -ge 8) { Fail "the disc couldn't be copied from '$Disc'." }
+                $global:LASTEXITCODE = 0
+            }
         } else {
             Say 'Extracting your disc...'
             Run 'Extracting the disc' { Invoke-Python tools\extract_iso.py "$Disc" disc }

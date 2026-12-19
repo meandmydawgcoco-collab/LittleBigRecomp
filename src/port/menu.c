@@ -748,6 +748,7 @@ static int key_down(unsigned k)
 
 typedef DWORD (WINAPI *get_state)(DWORD, XINPUT_STATE*);
 unsigned ps3_test_xbuttons(void);   /* cellPad.c: XPAD_FILE test presses */
+int ps3_pad_sony_state(int n, XINPUT_STATE* out);   /* cellPad.c: a DualShock 4 / DualSense read from HID */
 static int pad_keys(get_state get)
 {
     static DWORD next_look[4];
@@ -755,13 +756,15 @@ static int pad_keys(get_state get)
     static ULONGLONG since;
     int now = 0;
     const DWORD t = GetTickCount();
-    for (DWORD i = 0; i < 4; i++) {
+    /* the four XInput slots, then up to four PlayStation pads that XInput can't see (#11) */
+    for (DWORD i = 0; i < 8; i++) {
         XINPUT_STATE s;
         const unsigned fake = i == 0 ? ps3_test_xbuttons() : 0;   /* XPAD_FILE tests: a pad even if none is plugged in */
-        if (fake) memset(&s, 0, sizeof s);
+        if (i >= 4) { if (!ps3_pad_sony_state((int)i - 4, &s)) break; }
+        else if (fake) memset(&s, 0, sizeof s);
         else if (next_look[i] && (int)(t - next_look[i]) < 0) continue;
         else if (!get || get(i, &s) != ERROR_SUCCESS) { next_look[i] = t + 1500; continue; }
-        next_look[i] = 0;
+        if (i < 4) next_look[i] = 0;
         const XINPUT_GAMEPAD* g = &s.Gamepad;
         const WORD b = (WORD)(g->wButtons | fake);
         if ((b & (XINPUT_GAMEPAD_START | XINPUT_GAMEPAD_BACK)) == (XINPUT_GAMEPAD_START | XINPUT_GAMEPAD_BACK)) now |= K_MENU;
