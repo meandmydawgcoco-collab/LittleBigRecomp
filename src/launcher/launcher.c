@@ -124,6 +124,51 @@ static int ask_firmware(wchar_t* out)
     return 1;
 }
 
+/* A link (junction) whose folder was moved or renamed: the link is still there, what it points at isn't. */
+static int dangling(const wchar_t* link, const wchar_t* inside)
+{
+    wchar_t p[MAX_PATH * 3];
+    swprintf(p, MAX_PATH * 3, L"%ls\\%ls", link, inside);
+    return exists(link) && !exists(p);
+}
+
+/* The disc link points nowhere (the install or the extracted disc was moved): ask for the disc's folder
+ * now and link to it again, instead of only saying the game is missing. 1 when disc\PS3_GAME is back. */
+static int relink_disc(void)
+{
+    wchar_t disc[MAX_PATH * 3];
+    wcscpy(disc, under(L"disc"));
+    if (!dangling(disc, L"PS3_GAME") || !(GetFileAttributesW(disc) & FILE_ATTRIBUTE_REPARSE_POINT)) return 0;
+    MessageBoxW(NULL, L"The link to your extracted disc points to a folder that isn't there any more "
+                      L"(it was moved or renamed).\n\nNext, pick your extracted disc's folder where it is now "
+                      L"(the one with PS3_GAME in it), and it's linked again.",
+                L"LittleBigPlanet", MB_OK | MB_ICONINFORMATION);
+    BROWSEINFOW pick = { 0 };
+    wchar_t name[MAX_PATH], folder[MAX_PATH * 2] = { 0 }, check[MAX_PATH * 3];
+    pick.pszDisplayName = name;
+    pick.lpszTitle = L"Your extracted LittleBigPlanet disc (the folder with PS3_GAME in it)";
+    pick.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+    CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    PIDLIST_ABSOLUTE chosen = SHBrowseForFolderW(&pick);
+    int ok = chosen && SHGetPathFromIDListW(chosen, folder);
+    if (chosen) CoTaskMemFree((LPVOID)chosen);
+    if (!ok) return 0;
+    size_t n = wcslen(folder);   /* the PS3_GAME folder itself picked: its parent is the disc */
+    if (n > 9 && !_wcsicmp(folder + n - 9, L"\\PS3_GAME")) folder[n - 9] = 0;
+    swprintf(check, MAX_PATH * 3, L"%ls\\PS3_GAME\\PARAM.SFO", folder);
+    if (!exists(check)) return 0;
+    RemoveDirectoryW(disc);      /* only the link: the folder it pointed at is untouched */
+    wchar_t command[MAX_PATH * 8];
+    swprintf(command, MAX_PATH * 8, L"cmd.exe /d /c mklink /J \"%ls\" \"%ls\"", disc, folder);
+    STARTUPINFOW si = { .cb = sizeof si };
+    PROCESS_INFORMATION pi;
+    if (CreateProcessW(NULL, command, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+    }
+    return exists(under(L"disc\\PS3_GAME"));
+}
+
 /* the PS3 system files RPCS3 unpacked from the console's official update: PS3_DEV_FLASH, dev_flash next to the
  * game, the folder picked before, RPCS3 in Downloads, Desktop or Documents, or at the top of any fixed drive
  * (portable RPCS3 is often D:\rpcs3-...), honouring RPCS3's own setting for where they are; else asked once */
@@ -132,7 +177,7 @@ static void find_firmware(void)
     static const wchar_t* const home[] = { L"Downloads", L"Desktop", L"Documents" };
     wchar_t user[MAX_PATH], place[MAX_PATH * 2], found[MAX_PATH * 3];
     if (GetEnvironmentVariableW(L"PS3_DEV_FLASH", user, MAX_PATH)) return;
-    if (exists(under(L"dev_flash"))) { SetEnvironmentVariableW(L"PS3_DEV_FLASH", under(L"dev_flash")); return; }
+    if (exists(under(L"dev_flash\\sys"))) { SetEnvironmentVariableW(L"PS3_DEV_FLASH", under(L"dev_flash")); return; }
     if (remembered(found)) { SetEnvironmentVariableW(L"PS3_DEV_FLASH", found); return; }
     if (GetEnvironmentVariableW(L"USERPROFILE", user, MAX_PATH)) {
         for (int i = 0; i < 3; i++) {
@@ -227,12 +272,15 @@ int WINAPI wWinMain(HINSTANCE a, HINSTANCE b, PWSTR args, int show)
     if (!updated && !exists(under(L"build\\LittleBigRecomp.exe")) && exists(under(L"LittleBigRecomp"))) wcscat(s_root, L"\\LittleBigRecomp");
     if (!exists(under(L"build\\LittleBigRecomp.exe")))
         return stop(L"The game hasn't been built yet. See README.md for how to build it from your own copy.");
+    if (!updated && !exists(under(L"disc\\PS3_GAME"))) relink_disc();
     if (!exists(under(L"game\\EBOOT.elf")) || (!updated && !exists(under(L"disc\\PS3_GAME"))))
         return stop(L"Your own copy of the game is missing. See README.md for how to add it.");
     SECURITY_ATTRIBUTES share = { sizeof share, NULL, TRUE };
     wchar_t command[MAX_PATH * 8];
     CreateDirectoryW(under(L"run"), NULL);
     if (!updated) CreateDirectoryW(under(L"hdd"), NULL);
+    if (!updated && dangling(under(L"hdd\\PS3_GAME"), L"PARAM.SFO"))
+        RemoveDirectoryW(under(L"hdd\\PS3_GAME"));   /* made before the game folder moved: link it again */
     if (!updated && !exists(under(L"hdd\\PS3_GAME"))) {
         swprintf(command, MAX_PATH * 8, L"cmd.exe /d /c mklink /J \"%ls\" \"%ls\"", under(L"hdd\\PS3_GAME"), under(L"disc\\PS3_GAME"));
         run(command, NULL);
