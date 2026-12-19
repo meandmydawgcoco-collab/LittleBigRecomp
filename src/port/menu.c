@@ -299,7 +299,18 @@ static int type_search(void)
     return changed;
 }
 
-static void show_tab(int t) { s_spell = 0; s_tab = (t + TABS) % TABS; s_note[0] = 0; s_quit_asked = 0; }
+/* the Levels page opens on the level chosen last, when the search would show it (#10) */
+static void at_last_level(void)
+{
+    if (!LEVELS) return;
+    const char* last = lbp_level_last();
+    if (!last[0]) return;
+    for (int i = 0, n = lbp_levels_count(); i < n; i++) {
+        const lbp_level* lv = lbp_levels_at(i);
+        if (lv && !strcmp(lv->root, last)) { move_to(i); return; }
+    }
+}
+static void show_tab(int t) { s_spell = 0; s_tab = (t + TABS) % TABS; s_note[0] = 0; s_quit_asked = 0; at_last_level(); }
 
 /* ---- drawing ------------------------------------------------------------ */
 
@@ -518,6 +529,7 @@ static void fit(float x, float y, float size, int bold, int align, ink c, const 
 static void draw_levels(float px, float py)
 {
     const int n = rows_here(), top = s_top[s_tab];
+    const char* last = lbp_level_last();
     wchar_t say[160];
     if (!n) {
         text(px + PANEL_W / 2, rows_y() + 120, 20, 1, 1, SOFT, s_search[0] ? L"Nothing has that name." : L"There is no list of levels yet.");
@@ -529,7 +541,10 @@ static void draw_levels(float px, float py)
         const float y = rows_y() + ROW_H * (float)(i - top), mid = y + (ROW_H - 5) / 2, right = px + PANEL_W - 32 - 18;
         wchar_t hearts[24];
         box(px + 32, y, PANEL_W - 64, ROW_H - 5, 9, on ? ACCENT : CARD);
-        fit(px + 50, mid, 19, 0, 0, on ? DARK : WHITE, lv->name, 420);
+        /* the level chosen last: a triangle before its name (#10) */
+        const int chosen = last[0] && !strcmp(lv->root, last);
+        if (chosen) text(px + 48, mid, 16, 1, 0, on ? DARK : ACCENT, L"\x25B6");
+        fit(px + (chosen ? 72 : 50), mid, 19, 0, 0, on ? DARK : WHITE, lv->name, chosen ? 398 : 420);
         fit(right - 90, mid, 16, 0, 2, on ? DARK : SOFT, lv->author, 170);
         swprintf(hearts, 24, L"\x2665 %d", lv->hearts);
         text(right, mid, 16, 1, 2, on ? DARK : ACCENT, hearts);
@@ -542,6 +557,8 @@ static void draw_levels(float px, float py)
     const lbp_level* lv = lbp_levels_at(s_at[s_tab]);
     if (how != LBP_LV_IDLE && say[0] && !(how == LBP_LV_READY && !lbp_level_is_ready(lv)))
         text(px + 32, py + PANEL_H - 78, 16, 0, 0, ACCENT, say);
+    else if (lv && !s_spell && last[0] && !strcmp(lv->root, last))
+        text(px + 32, py + PANEL_H - 78, 16, 0, 0, ACCENT, L"\x25B6 The level you chose last.");
     else if (lv && !s_spell) fit(px + 32, py + PANEL_H - 78, 16, 0, 0, SOFT, lv->about[0] ? lv->about : "No description.", PANEL_W - 64);
     wchar_t s[120];
     if (s_search[0]) swprintf(s, 120, L"\x201C%hs\x201D   %d found", s_search, n);
@@ -779,7 +796,7 @@ static int pad_keys(get_state get)
 static int act_on(int k)
 {
     if (!k) return 0;
-    if (k & K_MENU) { s_open = !s_open; s_spell = 0; s_note[0] = 0; s_quit_asked = 0; return 1; }
+    if (k & K_MENU) { s_open = !s_open; s_spell = 0; s_note[0] = 0; s_quit_asked = 0; if (s_open) at_last_level(); return 1; }
     if (!s_open) return 0;
     if (LEVELS) {
         const int n = rows_here(), at = s_at[s_tab];

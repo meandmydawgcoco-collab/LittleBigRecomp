@@ -20,5 +20,6 @@ int  lbp_level_state(wchar_t* say, int n);
 int  lbp_level_is_ready(const lbp_level* lv);
 int  lbp_level_play(const lbp_level* lv);   /* for the next start; NULL: the story again */
 const wchar_t* lbp_level_playing(void);     /* this start's level, or NULL */
+const char* lbp_level_last(void);           /* the root of the level chosen last (levels\last.txt), or "" */
 void lbp_level_at_start(void);
 #endif

@@ -275,12 +275,19 @@ int lbp_level_state(wchar_t* say, int n) { if (say) { wcsncpy(say, s_say, (size_
 int lbp_level_is_ready(const lbp_level* lv) { return lv && s_state == LBP_LV_READY && !strcmp(s_ready, lv->root); }
 
 /* The launcher starts the game again when this file is there. */
+static int s_last_read;
 int lbp_level_play(const lbp_level* lv)
 {
     CreateDirectoryA("levels", NULL);
     FILE* f = fopen("levels\\next.txt", "wb");
     if (!f) return 0;
-    if (lv) fprintf(f, "%s\n%s\n", lv->root, lv->name);
+    if (lv) {
+        fprintf(f, "%s\n%s\n", lv->root, lv->name);
+        /* kept after the start that plays it, so the Levels page can show it next time (#10) */
+        FILE* last = fopen("levels\\last.txt", "wb");
+        if (last) { fprintf(last, "%s\n", lv->root); fclose(last); }
+        s_last_read = 0;
+    }
     else fputs("story\n", f);
     fclose(f);
     return 1;
@@ -291,6 +298,21 @@ int lbp_level_play(const lbp_level* lv)
 #define WORLD "levels\\world"
 static wchar_t s_playing[128];
 const wchar_t* lbp_level_playing(void) { return s_playing[0] ? s_playing : NULL; }
+
+/* levels\last.txt is read once, and again after a level is chosen (s_last_read, above) */
+const char* lbp_level_last(void)
+{
+    static char root[64];
+    if (s_last_read) return root;
+    s_last_read = 1;
+    root[0] = 0;
+    FILE* f = fopen("levels\\last.txt", "rb");
+    if (!f) return root;
+    if (!fgets(root, sizeof root, f)) root[0] = 0;
+    fclose(f);
+    root[strcspn(root, "\r\n")] = 0;
+    return root;
+}
 
 static void junction(const char* link, const char* to)
 {
