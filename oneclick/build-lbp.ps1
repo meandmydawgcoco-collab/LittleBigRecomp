@@ -11,7 +11,7 @@ param(
     [string]$Firmware = '',
     [string]$Disc = '',
     [string]$Eboot = '',
-    [string]$Ref = 'v0.1.7-beta',
+    [string]$Ref = 'v0.1.8-beta',
     [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
@@ -221,15 +221,17 @@ if (-not $fw -and $Firmware) {
     } else { Write-Host "No dev_flash in $Firmware, so it looks in the usual places instead." -ForegroundColor Yellow }
 }
 if (-not $fw) {
-    foreach ($place in @("$env:USERPROFILE\Downloads", "$env:USERPROFILE\Desktop", "$env:USERPROFILE\Documents", 'C:\')) {
-        $hit = Get-ChildItem $place -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'dev_flash') } | Select-Object -First 1
+    # portable RPCS3 is often at the top of another drive (D:\rpcs3-...): the launcher looks there too
+    $drives = Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue | ForEach-Object { $_.Root }
+    foreach ($place in @("$env:USERPROFILE\Downloads", "$env:USERPROFILE\Desktop", "$env:USERPROFILE\Documents") + $drives) {
+        $hit = Get-ChildItem $place -Directory -Filter 'rpcs3*' -ErrorAction SilentlyContinue | Where-Object { (Test-Path (Join-Path $_.FullName 'dev_flash')) -or (Test-Path (Join-Path $_.FullName 'config\vfs.yml')) } | Select-Object -First 1
         if ($hit) { $fw = $hit.FullName; break }
     }
 }
 Write-Host ''
 Write-Host 'Done! "Play LittleBigPlanet" is on your desktop.' -ForegroundColor Green
 if (-not $fw) {
-    Write-Host 'One thing left: the PS3 system files. Install RPCS3 (rpcs3.net) in your Downloads, Desktop or' -ForegroundColor Yellow
-    Write-Host 'Documents folder and install the PS3 firmware in it once (File > Install Firmware).' -ForegroundColor Yellow
+    Write-Host 'One thing left: the PS3 system files. Install the PS3 firmware in RPCS3 once (File > Install Firmware).' -ForegroundColor Yellow
+    Write-Host 'If "Play LittleBigPlanet" can''t find RPCS3 by itself, it asks for its folder the first time.' -ForegroundColor Yellow
 }
 if (-not $Yes) { Read-Host 'Press Enter to close' | Out-Null }

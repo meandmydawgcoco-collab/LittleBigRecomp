@@ -1,6 +1,7 @@
 /* "Play LittleBigPlanet.exe": starts the port without a console, keeps what it
  * says in run\last-run.log, and says in words what is missing. No game code. */
 #include <windows.h>
+#include <shlobj.h>
 #include <stdio.h>
 #include <wchar.h>
 #include <string.h>
@@ -22,31 +23,132 @@ static int stop(const wchar_t* text)
     return 1;
 }
 
-/* the PS3 system files RPCS3 unpacked from the console's official update */
+/* RPCS3's own setting for where its system files are (config/vfs.yml, vfs.yml in older ones), its
+ * "/dev_flash/:" line; "$(EmulatorDir)" is RPCS3's folder. 1 and the folder in out when it's there */
+static int from_vfs(const wchar_t* rpcs3, wchar_t* out)
+{
+    static const wchar_t* const names[] = { L"config\\vfs.yml", L"vfs.yml" };
+    for (int i = 0; i < 2; i++) {
+        wchar_t path[MAX_PATH * 3];
+        swprintf(path, MAX_PATH * 3, L"%ls\\%ls", rpcs3, names[i]);
+        FILE* f = _wfopen(path, L"rb");
+        if (!f) continue;
+        char line[MAX_PATH * 3];
+        while (fgets(line, sizeof line, f)) {
+            char* at = line;
+            while (*at == ' ' || *at == '\t' || *at == '"' || *at == '\'') at++;
+            if (strncmp(at, "/dev_flash/", 11)) continue;
+            at += 11;
+            while (*at == '"' || *at == '\'' || *at == ':' || *at == ' ' || *at == '\t') at++;
+            char* end = at + strlen(at);
+            while (end > at && (end[-1] == '\r' || end[-1] == '\n' || end[-1] == ' ' || end[-1] == '"' || end[-1] == '\'' || end[-1] == '/' || end[-1] == '\\')) *--end = 0;
+            if (!*at) continue;
+            wchar_t value[MAX_PATH * 2];
+            if (!MultiByteToWideChar(CP_UTF8, 0, at, -1, value, MAX_PATH * 2)) continue;
+            if (!wcsncmp(value, L"$(EmulatorDir)", 14)) {
+                const wchar_t* rest = value + 14;
+                while (*rest == L'/' || *rest == L'\\') rest++;
+                swprintf(out, MAX_PATH * 3, L"%ls\\%ls", rpcs3, rest);
+            } else wcscpy(out, value);
+            for (wchar_t* c = out; *c; c++) if (*c == L'/') *c = L'\\';
+            if (exists(out)) { fclose(f); return 1; }
+        }
+        fclose(f);
+    }
+    return 0;
+}
+
+/* a folder someone named: dev_flash itself, or RPCS3's folder (its setting first, then its dev_flash) */
+static int flash_in(const wchar_t* folder, wchar_t* out)
+{
+    size_t n = wcslen(folder);
+    if (n >= 9 && !_wcsicmp(folder + n - 9, L"dev_flash") && exists(folder)) { wcscpy(out, folder); return 1; }
+    if (from_vfs(folder, out)) return 1;
+    swprintf(out, MAX_PATH * 3, L"%ls\\dev_flash", folder);
+    return exists(out);
+}
+
+/* every rpcs3* folder in place */
+static int flash_under(const wchar_t* place, wchar_t* out)
+{
+    wchar_t pattern[MAX_PATH * 3], folder[MAX_PATH * 3];
+    swprintf(pattern, MAX_PATH * 3, L"%ls\\rpcs3*", place);
+    WIN32_FIND_DATAW f;
+    HANDLE h = FindFirstFileW(pattern, &f);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    int found = 0;
+    do {
+        if (!(f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+        swprintf(folder, MAX_PATH * 3, L"%ls\\%ls", place, f.cFileName);
+        found = flash_in(folder, out);
+    } while (!found && FindNextFileW(h, &f));
+    FindClose(h);
+    return found;
+}
+
+/* the folder picked once, kept in firmware.txt next to the game (UTF-8) */
+static int remembered(wchar_t* out)
+{
+    char line[MAX_PATH * 3] = { 0 };
+    FILE* f = _wfopen(under(L"firmware.txt"), L"rb");
+    if (!f) return 0;
+    fgets(line, sizeof line, f);
+    fclose(f);
+    line[strcspn(line, "\r\n")] = 0;
+    wchar_t folder[MAX_PATH * 2];
+    return *line && MultiByteToWideChar(CP_UTF8, 0, line, -1, folder, MAX_PATH * 2) && flash_in(folder, out);
+}
+
+/* asked once when it's nowhere else: a folder picker for RPCS3's folder, kept in firmware.txt */
+static int ask_firmware(wchar_t* out)
+{
+    MessageBoxW(NULL, L"The PS3 system files weren't found.\n\nNext, pick your RPCS3 folder (the one with rpcs3.exe in it), "
+                      L"where you installed the PS3 firmware (File > Install Firmware). It's remembered for next time.",
+                L"LittleBigPlanet", MB_OK | MB_ICONINFORMATION);
+    BROWSEINFOW pick = { 0 };
+    wchar_t name[MAX_PATH];
+    pick.pszDisplayName = name;
+    pick.lpszTitle = L"Your RPCS3 folder (with the PS3 firmware installed)";
+    pick.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+    CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    PIDLIST_ABSOLUTE chosen = SHBrowseForFolderW(&pick);
+    wchar_t folder[MAX_PATH * 2] = { 0 };
+    int ok = chosen && SHGetPathFromIDListW(chosen, folder);
+    if (chosen) CoTaskMemFree((LPVOID)chosen);
+    if (!ok || !flash_in(folder, out)) return 0;
+    char utf8[MAX_PATH * 6];
+    if (WideCharToMultiByte(CP_UTF8, 0, folder, -1, utf8, sizeof utf8, NULL, NULL)) {
+        FILE* f = _wfopen(under(L"firmware.txt"), L"wb");
+        if (f) { fputs(utf8, f); fputs("\n", f); fclose(f); }
+    }
+    return 1;
+}
+
+/* the PS3 system files RPCS3 unpacked from the console's official update: PS3_DEV_FLASH, dev_flash next to the
+ * game, the folder picked before, RPCS3 in Downloads, Desktop or Documents, or at the top of any fixed drive
+ * (portable RPCS3 is often D:\rpcs3-...), honouring RPCS3's own setting for where they are; else asked once */
 static void find_firmware(void)
 {
     static const wchar_t* const home[] = { L"Downloads", L"Desktop", L"Documents" };
     wchar_t user[MAX_PATH], place[MAX_PATH * 2], found[MAX_PATH * 3];
     if (GetEnvironmentVariableW(L"PS3_DEV_FLASH", user, MAX_PATH)) return;
     if (exists(under(L"dev_flash"))) { SetEnvironmentVariableW(L"PS3_DEV_FLASH", under(L"dev_flash")); return; }
-    if (!GetEnvironmentVariableW(L"USERPROFILE", user, MAX_PATH)) return;
-    for (int i = 0; i < 4; i++) {
-        if (i < 3) swprintf(place, MAX_PATH * 2, L"%ls\\%ls", user, home[i]);
-        else wcscpy(place, L"C:");
-        swprintf(found, MAX_PATH * 3, L"%ls\\rpcs3*", place);
-        WIN32_FIND_DATAW f;
-        HANDLE h = FindFirstFileW(found, &f);
-        if (h == INVALID_HANDLE_VALUE) continue;
-        do {
-            swprintf(found, MAX_PATH * 3, L"%ls\\%ls\\dev_flash", place, f.cFileName);
-            if (exists(found)) {
-                SetEnvironmentVariableW(L"PS3_DEV_FLASH", found);
-                FindClose(h);
-                return;
-            }
-        } while (FindNextFileW(h, &f));
-        FindClose(h);
+    if (remembered(found)) { SetEnvironmentVariableW(L"PS3_DEV_FLASH", found); return; }
+    if (GetEnvironmentVariableW(L"USERPROFILE", user, MAX_PATH)) {
+        for (int i = 0; i < 3; i++) {
+            swprintf(place, MAX_PATH * 2, L"%ls\\%ls", user, home[i]);
+            if (flash_under(place, found)) { SetEnvironmentVariableW(L"PS3_DEV_FLASH", found); return; }
+        }
     }
+    DWORD drives = GetLogicalDrives();
+    for (int d = 2; d < 26; d++) {
+        if (!(drives & (1u << d))) continue;
+        swprintf(place, MAX_PATH * 2, L"%lc:\\", L'A' + d);
+        if (GetDriveTypeW(place) != DRIVE_FIXED) continue;
+        place[2] = 0;
+        if (flash_under(place, found)) { SetEnvironmentVariableW(L"PS3_DEV_FLASH", found); return; }
+    }
+    if (ask_firmware(found)) SetEnvironmentVariableW(L"PS3_DEV_FLASH", found);
 }
 
 static DWORD run(wchar_t* command, HANDLE log)
@@ -104,7 +206,7 @@ int WINAPI wWinMain(HINSTANCE a, HINSTANCE b, PWSTR args, int show)
     if (!updated) SetEnvironmentVariableW(L"PS3_VFS_ROOT", under(L"hdd"));
     find_firmware();
     if (!GetEnvironmentVariableW(L"PS3_DEV_FLASH", command, 2) && GetLastError() == ERROR_ENVVAR_NOT_FOUND)
-        return stop(L"The PS3 system files are missing. Install the PS3 firmware in RPCS3 once; this finds it there.");
+        return stop(L"The PS3 system files are missing. Install the PS3 firmware in RPCS3 once (File > Install Firmware), then start this again and pick RPCS3's folder.");
     HANDLE log = CreateFileW(under(L"run\\last-run.log"), GENERIC_WRITE, FILE_SHARE_READ, &share, CREATE_ALWAYS, 0, NULL);
     swprintf(command, MAX_PATH * 8, L"\"%ls\" \"%ls\" %ls", under(L"build\\LittleBigRecomp.exe"), under(L"game\\EBOOT.elf"), args);
     DWORD code;

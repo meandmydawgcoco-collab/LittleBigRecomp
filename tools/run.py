@@ -36,13 +36,35 @@ def link_disc():
         link.symlink_to(disc)
 
 
+def flash_in(rpcs3):
+    """RPCS3's dev_flash: where its own setting (config/vfs.yml) puts it, else the one in its folder"""
+    for yml in (rpcs3 / "config/vfs.yml", rpcs3 / "vfs.yml"):
+        try:
+            lines = yml.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            key, _, value = line.strip().strip("\"'").partition(":")
+            if key.strip("\"'") == "/dev_flash/" and value.strip():
+                value = value.strip().strip("\"'").replace("$(EmulatorDir)", str(rpcs3) + "/")
+                if Path(value).is_dir():
+                    return Path(value)
+    return rpcs3 / "dev_flash"
+
+
 def dev_flash():
     """the system files RPCS3 unpacked from the console's official update"""
     home = Path.home()
     places = [ROOT / "dev_flash"]
     if WINDOWS:
-        for folder in (home / "Downloads", home / "Desktop", home / "Documents", Path("C:/")):
-            places += sorted(folder.glob("rpcs3*/dev_flash"), reverse=True)
+        picked = ROOT / "firmware.txt"   # the folder picked in Play LittleBigPlanet.exe
+        if picked.is_file():
+            places.append(flash_in(Path(picked.read_text(encoding="utf-8").strip())))
+        tops = [home / "Downloads", home / "Desktop", home / "Documents"]
+        # portable RPCS3 is often at the top of another drive (D:\rpcs3-...)
+        tops += [Path(f"{d}:/") for d in "CDEFGHIJKLMNOPQRSTUVWXYZ" if Path(f"{d}:/").exists()]
+        for folder in tops:
+            places += [flash_in(r) for r in sorted(folder.glob("rpcs3*"), reverse=True) if r.is_dir()]
     elif sys.platform == "darwin":
         places.append(home / "Library/Application Support/rpcs3/dev_flash")
     else:

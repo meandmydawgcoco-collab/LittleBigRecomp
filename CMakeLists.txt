@@ -160,7 +160,7 @@ if(WIN32)
     enable_language(RC)
     add_executable(Launcher WIN32 src/launcher/launcher.c src/launcher/launcher.rc)
     target_compile_definitions(Launcher PRIVATE UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
-    target_link_libraries(Launcher PRIVATE user32)
+    target_link_libraries(Launcher PRIVATE user32 shell32 ole32)
     set_target_properties(Launcher PROPERTIES OUTPUT_NAME "Play LittleBigPlanet"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/launcher")
 endif()
