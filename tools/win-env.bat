@@ -11,8 +11,16 @@ call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" >nul
 :tools
 rem LLVM's own clang-cl, never Visual Studio's copy: VS 2019's (VC\Tools\Llvm\bin) is 32-bit and old, and the
 rem build then came out 32-bit and failed to link ("undefined symbol: _mainCRTStartup", #12)
-if not exist "%ProgramFiles%\LLVM\bin\clang-cl.exe" (echo LLVM is missing: install it with "winget install LLVM.LLVM" or from https://releases.llvm.org, then run this again. & exit /b 1)
-set "PATH=%ProgramFiles%\LLVM\bin;%PATH%"
+rem build-lbp.ps1 sets LBP_LLVM_BIN to the 64-bit one it found; else the LLVM installer's own registry entry
+if defined LBP_LLVM_BIN if exist "%LBP_LLVM_BIN%\clang-cl.exe" goto llvm
+set "LBP_LLVM_BIN=%ProgramFiles%\LLVM\bin"
+if exist "%LBP_LLVM_BIN%\clang-cl.exe" goto llvm
+for /f "tokens=2,*" %%a in ('reg query "HKLM\SOFTWARE\LLVM\LLVM" /ve 2^>nul ^| find "REG_SZ"') do set "LBP_LLVM_BIN=%%b\bin"
+if exist "%LBP_LLVM_BIN%\clang-cl.exe" goto llvm
+echo LLVM is missing: install it with "winget install LLVM.LLVM --architecture x64" or from https://releases.llvm.org, then run this again.
+exit /b 1
+:llvm
+set "PATH=%LBP_LLVM_BIN%;%PATH%"
 rem after everything else, so MSYS2's gcc is never picked over clang-cl
 where cmake >nul 2>nul || set "PATH=%PATH%;C:\msys64\ucrt64\bin"
 where ninja >nul 2>nul || set "PATH=%PATH%;C:\msys64\ucrt64\bin"

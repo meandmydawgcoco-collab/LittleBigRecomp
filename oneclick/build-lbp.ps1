@@ -11,7 +11,7 @@ param(
     [string]$Firmware = '',
     [string]$Disc = '',
     [string]$Eboot = '',
-    [string]$Ref = 'v0.1.14-beta',
+    [string]$Ref = 'v0.1.15-beta',
     [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
@@ -86,6 +86,41 @@ function Has-Vulkan {
     return [bool](Get-ChildItem 'C:\VulkanSDK\*\Include\vulkan\vulkan.h' -ErrorAction SilentlyContinue)
 }
 
+function Get-PeMachine([string]$exe) {
+    # 0x8664 = a 64-bit program, 0x14C = 32-bit
+    $f = [IO.File]::OpenRead($exe)
+    try {
+        $r = New-Object IO.BinaryReader($f)
+        $f.Position = 0x3C; $pe = $r.ReadInt32()
+        $f.Position = $pe + 4; return $r.ReadUInt16()
+    } finally { $f.Close() }
+}
+# LLVM's own clang-cl (never Visual Studio's, #12), wherever it was installed. Sets $script:LlvmBin to a
+# 64-bit one, and $script:Llvm32 to a 32-bit one if that's all there is.
+function Find-LLVM {
+    $script:LlvmBin = $null; $script:Llvm32 = $null
+    $dirs = @()
+    if ($env:LBP_LLVM_BIN) { $dirs += $env:LBP_LLVM_BIN }
+    foreach ($k in 'HKLM:\SOFTWARE\LLVM\LLVM', 'HKCU:\SOFTWARE\LLVM\LLVM', 'HKLM:\SOFTWARE\WOW6432Node\LLVM\LLVM') {
+        $v = (Get-ItemProperty -Path $k -ErrorAction SilentlyContinue).'(default)'
+        if ($v) { $dirs += (Join-Path $v 'bin') }
+    }
+    $dirs += "$env:ProgramFiles\LLVM\bin"
+    if ($env:LOCALAPPDATA) { $dirs += "$env:LOCALAPPDATA\Programs\LLVM\bin" }
+    $dirs += "${env:ProgramFiles(x86)}\LLVM\bin"
+    foreach ($c in (Get-Command clang-cl.exe -All -CommandType Application -ErrorAction SilentlyContinue)) {
+        if ($c.Source -notmatch 'Microsoft Visual Studio') { $dirs += (Split-Path $c.Source) }
+    }
+    foreach ($d in $dirs) {
+        $exe = Join-Path $d 'clang-cl.exe'
+        if (-not (Test-Path $exe)) { continue }
+        try { $m = Get-PeMachine $exe } catch { continue }
+        if ($m -eq 0x8664) { $script:LlvmBin = $d; $env:LBP_LLVM_BIN = $d; return $true }
+        if (-not $script:Llvm32) { $script:Llvm32 = $d }
+    }
+    return $false
+}
+
 $missing = @()
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { $missing += , @('Git', 'Git.Git', '') }
 if (-not (Find-Python)) { $missing += , @('Python 3.12', 'Python.Python.3.12', '') }
@@ -93,7 +128,7 @@ if (-not (Has-VS)) {
     $missing += , @('Visual Studio 2022 Build Tools, C++ (a big download, about 3 GB)', 'Microsoft.VisualStudio.2022.BuildTools',
         '--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended')
 }
-if (-not (Test-Path "$env:ProgramFiles\LLVM\bin\clang-cl.exe")) { $missing += , @('LLVM (clang-cl)', 'LLVM.LLVM', '') }
+if (-not (Find-LLVM) -and -not $script:Llvm32) { $missing += , @('LLVM (clang-cl)', 'LLVM.LLVM', '') }
 if (-not (Has-Vulkan)) { $missing += , @('Vulkan SDK', 'KhronosGroup.VulkanSDK', '') }
 
 if ($missing.Count) {
@@ -117,7 +152,11 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Fail 'Git still isn'
 $py = Find-Python
 if (-not $py) { Fail 'Python 3.10 or newer still isn''t there. Restart the PC and run this again.' }
 if (-not (Has-VS)) { Fail 'Visual Studio''s C++ tools still aren''t there. Restart the PC and run this again.' }
-if (-not (Test-Path "$env:ProgramFiles\LLVM\bin\clang-cl.exe")) { Fail 'LLVM still isn''t there (it should be in C:\Program Files\LLVM). Install it with "winget install LLVM.LLVM" or from https://releases.llvm.org, then run this again.' }
+if (-not (Find-LLVM)) {
+    if ($script:Llvm32) { Fail "the LLVM in $($script:Llvm32) is the 32-bit one, and the game needs the 64-bit one. Uninstall LLVM (Settings > Apps), then run: winget install LLVM.LLVM --architecture x64   and run this again." }
+    Fail 'LLVM''s clang-cl.exe wasn''t found anywhere (looked in C:\Program Files\LLVM\bin, the LLVM installer''s registry entry and PATH). Run: winget uninstall LLVM.LLVM   then: winget install LLVM.LLVM --architecture x64   and run this again.'
+}
+Say "Using LLVM from $script:LlvmBin"
 function Invoke-Python { & (Get-Command $py[0] -CommandType Application | Select-Object -First 1).Source $py[1..9] @args }
 
 # ---- 2. the source --------------------------------------------------------------------------------
