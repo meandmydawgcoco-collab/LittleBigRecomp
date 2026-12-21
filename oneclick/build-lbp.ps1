@@ -11,7 +11,7 @@ param(
     [string]$Firmware = '',
     [string]$Disc = '',
     [string]$Eboot = '',
-    [string]$Ref = 'v0.1.15-beta',
+    [string]$Ref = 'v0.1.16-beta',
     [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'

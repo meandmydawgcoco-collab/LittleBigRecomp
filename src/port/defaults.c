@@ -16,6 +16,30 @@ static void use(const char* name, const char* value)
 #endif
 }
 
+/* The game knows the PS3's first 16 console languages only. Told one added
+ * after it came out (Polish 16, Portuguese of Brazil 17, English of the UK 18,
+ * Turkish 19) it closes before its first picture, so a computer in one of those
+ * gets the nearest language it has. PS3_LANG, when set, still wins. */
+static void lbp_language(void)
+{
+#ifdef _WIN32
+    if (GetEnvironmentVariableA("PS3_LANG", NULL, 0)) return;
+    const unsigned prim = GetUserDefaultUILanguage() & 0x3FFu;
+    if (prim == 0x09 || prim == 0x15 || prim == 0x1F) use("PS3_LANG", "en");   /* English of anywhere, Polish, Turkish */
+    else if (prim == 0x16) use("PS3_LANG", "pt");                              /* Portuguese of Brazil too */
+#else
+    if (getenv("PS3_LANG")) return;
+    const char* vars[] = { "LC_ALL", "LC_MESSAGES", "LANG" };
+    for (unsigned i = 0; i < 3; i++) {
+        const char* v = getenv(vars[i]);
+        if (!v || !v[0] || !v[1]) continue;
+        if ((v[0] == 'e' && v[1] == 'n') || (v[0] == 'p' && v[1] == 'l') || (v[0] == 't' && v[1] == 'r')) use("PS3_LANG", "en");
+        else if (v[0] == 'p' && v[1] == 't') use("PS3_LANG", "pt");
+        return;
+    }
+#endif
+}
+
 #ifndef _WIN32
 __attribute__((constructor(101)))
 #endif
@@ -60,6 +84,7 @@ static void lbp_defaults(void)
     use("GCM_RECYCLE_CHASE", "1");
     /* Without this a redirected output gets a line for every wait and event. */
     use("PS3_VERBOSE", "0");
+    lbp_language();
 #ifdef _WIN32
     /* Vulkan runs the title's own shaders on the draw engine the Mac version
      * uses; PS3RECOMP_RSX_BACKEND=d3d12 picks the Direct3D 12 one instead. */
