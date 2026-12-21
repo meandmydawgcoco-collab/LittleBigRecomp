@@ -25,24 +25,28 @@ set(CMAKE_CXX_STANDARD 20)
 
 set(PS3RECOMP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ps3recomp")
 
-# Windows renders with Vulkan when LunarG's SDK is there to build with: that
-# is the draw engine the Mac version uses. Without it, Direct3D 12.
+# Windows renders with Vulkan, the draw engine the Mac version uses, and needs
+# LunarG's SDK to build it. Looked up on every configure and forced: a build
+# folder first configured without the SDK remembered "no Vulkan" for good, and
+# the build then failed at its last step (#14).
 if(WIN32)
     file(TO_CMAKE_PATH "$ENV{VULKAN_SDK}" VULKAN_SDKS)
-    if(NOT VULKAN_SDKS)
-        file(GLOB VULKAN_SDKS "C:/VulkanSDK/*")
-    endif()
-    if(VULKAN_SDKS)
-        list(SORT VULKAN_SDKS COMPARE NATURAL ORDER DESCENDING)
-        list(GET VULKAN_SDKS 0 VULKAN_SDK_DIR)
-        if(EXISTS "${VULKAN_SDK_DIR}/Include/vulkan/vulkan.h")
-            option(PS3RECOMP_RSX_VULKAN "Build the Vulkan RSX backend" ON)
-            set(PS3RECOMP_VULKAN_INCLUDE_DIR "${VULKAN_SDK_DIR}/Include" CACHE PATH "Vulkan headers")
+    file(GLOB VULKAN_SDKS_INSTALLED "C:/VulkanSDK/*")
+    list(SORT VULKAN_SDKS_INSTALLED COMPARE NATURAL ORDER DESCENDING)
+    set(VULKAN_SDK_DIR "")
+    foreach(sdk IN LISTS VULKAN_SDKS VULKAN_SDKS_INSTALLED)
+        # an install that did not finish leaves a folder without the headers
+        if(NOT VULKAN_SDK_DIR AND EXISTS "${sdk}/Include/vulkan/vulkan.h")
+            set(VULKAN_SDK_DIR "${sdk}")
         endif()
+    endforeach()
+    if(NOT VULKAN_SDK_DIR)
+        message(FATAL_ERROR "The Vulkan SDK isn't there (looked in VULKAN_SDK \"$ENV{VULKAN_SDK}\" and C:/VulkanSDK). "
+            "Install it from https://vulkan.lunarg.com/sdk/home#windows, then build again.")
     endif()
-    if(NOT PS3RECOMP_RSX_VULKAN)
-        message(STATUS "No Vulkan SDK (https://vulkan.lunarg.com): building with Direct3D 12 only")
-    endif()
+    message(STATUS "Vulkan SDK: ${VULKAN_SDK_DIR}")
+    set(PS3RECOMP_RSX_VULKAN ON CACHE BOOL "Build the Vulkan RSX backend" FORCE)
+    set(PS3RECOMP_VULKAN_INCLUDE_DIR "${VULKAN_SDK_DIR}/Include" CACHE PATH "Vulkan headers" FORCE)
 endif()
 # x86: AVX2, FMA and BMI2 (any PC processor since about 2015). The SPU's shifts,
 # conversions and floats are a few instructions with them and loops over the

@@ -11,7 +11,7 @@ param(
     [string]$Firmware = '',
     [string]$Disc = '',
     [string]$Eboot = '',
-    [string]$Ref = 'v0.1.16-beta',
+    [string]$Ref = 'v0.1.17-beta',
     [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
@@ -81,9 +81,17 @@ function Find-Python {
     }
     return $null
 }
+# The Vulkan SDK, wherever it was installed: its installer sets VULKAN_SDK for new windows, not for this one. Only
+# one with the headers counts, as an install that didn't finish leaves its folder behind (#14).
 function Has-Vulkan {
-    if ($env:VULKAN_SDK -and (Test-Path (Join-Path $env:VULKAN_SDK 'Include\vulkan\vulkan.h'))) { return $true }
-    return [bool](Get-ChildItem 'C:\VulkanSDK\*\Include\vulkan\vulkan.h' -ErrorAction SilentlyContinue)
+    $dirs = @($env:VULKAN_SDK, [Environment]::GetEnvironmentVariable('VULKAN_SDK', 'Machine'),
+        [Environment]::GetEnvironmentVariable('VULKAN_SDK', 'User'))
+    $dirs += @(Get-ChildItem 'C:\VulkanSDK' -Directory -ErrorAction SilentlyContinue |
+        Sort-Object { try { [version]$_.Name } catch { [version]'0.0' } } -Descending | ForEach-Object { $_.FullName })
+    foreach ($d in $dirs) {
+        if ($d -and (Test-Path "$d\Include\vulkan\vulkan.h")) { $env:VULKAN_SDK = $d; return $true }
+    }
+    return $false
 }
 
 function Get-PeMachine([string]$exe) {
@@ -145,7 +153,6 @@ if ($missing.Count) {
         & winget @wargs
     }
     Refresh-Path
-    $env:VULKAN_SDK = [Environment]::GetEnvironmentVariable('VULKAN_SDK', 'Machine')
 }
 if (-not (Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path "$env:ProgramFiles\Git\cmd\git.exe")) { $env:Path = "$env:ProgramFiles\Git\cmd;$env:Path" }
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Fail 'Git still isn''t there. Restart the PC and run this again.' }
@@ -157,6 +164,10 @@ if (-not (Find-LLVM)) {
     Fail 'LLVM''s clang-cl.exe wasn''t found anywhere (looked in C:\Program Files\LLVM\bin, the LLVM installer''s registry entry and PATH). Run: winget uninstall LLVM.LLVM   then: winget install LLVM.LLVM --architecture x64   and run this again.'
 }
 Say "Using LLVM from $script:LlvmBin"
+if (-not (Has-Vulkan)) {
+    Fail 'the Vulkan SDK still isn''t there, so its install didn''t finish. Install it from https://vulkan.lunarg.com/sdk/home#windows (the defaults are fine), then run this again.'
+}
+Say "Using the Vulkan SDK from $env:VULKAN_SDK"
 function Invoke-Python { & (Get-Command $py[0] -CommandType Application | Select-Object -First 1).Source $py[1..9] @args }
 
 # ---- 2. the source --------------------------------------------------------------------------------
