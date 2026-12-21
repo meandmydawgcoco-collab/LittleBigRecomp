@@ -172,12 +172,15 @@ static int relink_disc(void)
 /* the PS3 system files RPCS3 unpacked from the console's official update: PS3_DEV_FLASH, dev_flash next to the
  * game, the folder picked before, RPCS3 in Downloads, Desktop or Documents, or at the top of any fixed drive
  * (portable RPCS3 is often D:\rpcs3-...), honouring RPCS3's own setting for where they are; else asked once */
-static void find_firmware(void)
+static void find_firmware(const wchar_t* top)
 {
     static const wchar_t* const home[] = { L"Downloads", L"Desktop", L"Documents" };
     wchar_t user[MAX_PATH], place[MAX_PATH * 2], found[MAX_PATH * 3];
     if (GetEnvironmentVariableW(L"PS3_DEV_FLASH", user, MAX_PATH)) return;
     if (exists(under(L"dev_flash\\sys"))) { SetEnvironmentVariableW(L"PS3_DEV_FLASH", under(L"dev_flash")); return; }
+    /* where the one-click build links it: beside this program, a folder above the game */
+    swprintf(place, MAX_PATH * 2, L"%ls\\dev_flash\\sys", top);
+    if (exists(place)) { place[wcslen(place) - 4] = 0; SetEnvironmentVariableW(L"PS3_DEV_FLASH", place); return; }
     if (remembered(found)) { SetEnvironmentVariableW(L"PS3_DEV_FLASH", found); return; }
     if (GetEnvironmentVariableW(L"USERPROFILE", user, MAX_PATH)) {
         for (int i = 0; i < 3; i++) {
@@ -290,7 +293,7 @@ int WINAPI wWinMain(HINSTANCE a, HINSTANCE b, PWSTR args, int show)
      * of LittleBigPlanet's texture updates, and they blink (#4). PS3RECOMP_ENG_TEXHASH_FULL=0 turns it off. */
     if (!GetEnvironmentVariableW(L"PS3RECOMP_ENG_TEXHASH_FULL", command, 2) && GetLastError() == ERROR_ENVVAR_NOT_FOUND)
         SetEnvironmentVariableW(L"PS3RECOMP_ENG_TEXHASH_FULL", L"1");
-    find_firmware();
+    find_firmware(top);
     if (!GetEnvironmentVariableW(L"PS3_DEV_FLASH", command, 2) && GetLastError() == ERROR_ENVVAR_NOT_FOUND)
         return stop(L"The PS3 system files are missing. Install the PS3 firmware in RPCS3 once (File > Install Firmware), then start this again and pick RPCS3's folder.");
     HANDLE log = CreateFileW(under(L"run\\last-run.log"), GENERIC_WRITE, FILE_SHARE_READ, &share, CREATE_ALWAYS, 0, NULL);
