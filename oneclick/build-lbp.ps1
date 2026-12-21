@@ -11,7 +11,7 @@ param(
     [string]$Firmware = '',
     [string]$Disc = '',
     [string]$Eboot = '',
-    [string]$Ref = 'v0.1.13-beta',
+    [string]$Ref = 'v0.1.14-beta',
     [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
@@ -117,6 +117,7 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Fail 'Git still isn'
 $py = Find-Python
 if (-not $py) { Fail 'Python 3.10 or newer still isn''t there. Restart the PC and run this again.' }
 if (-not (Has-VS)) { Fail 'Visual Studio''s C++ tools still aren''t there. Restart the PC and run this again.' }
+if (-not (Test-Path "$env:ProgramFiles\LLVM\bin\clang-cl.exe")) { Fail 'LLVM still isn''t there (it should be in C:\Program Files\LLVM). Install it with "winget install LLVM.LLVM" or from https://releases.llvm.org, then run this again.' }
 function Invoke-Python { & (Get-Command $py[0] -CommandType Application | Select-Object -First 1).Source $py[1..9] @args }
 
 # ---- 2. the source --------------------------------------------------------------------------------

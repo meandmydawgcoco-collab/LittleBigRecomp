@@ -9,8 +9,10 @@ for /f "usebackq delims=" %%i in (`"%VSWHERE%" -latest -products * -requires Mic
 if not defined VSDIR echo Visual Studio's C++ tools are missing. & exit /b 1
 call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" >nul
 :tools
-if exist "%ProgramFiles%\LLVM\bin\clang-cl.exe" set "PATH=%ProgramFiles%\LLVM\bin;%PATH%"
-where clang-cl >nul 2>nul || (echo clang-cl is missing: install LLVM, https://releases.llvm.org & exit /b 1)
+rem LLVM's own clang-cl, never Visual Studio's copy: VS 2019's (VC\Tools\Llvm\bin) is 32-bit and old, and the
+rem build then came out 32-bit and failed to link ("undefined symbol: _mainCRTStartup", #12)
+if not exist "%ProgramFiles%\LLVM\bin\clang-cl.exe" (echo LLVM is missing: install it with "winget install LLVM.LLVM" or from https://releases.llvm.org, then run this again. & exit /b 1)
+set "PATH=%ProgramFiles%\LLVM\bin;%PATH%"
 rem after everything else, so MSYS2's gcc is never picked over clang-cl
 where cmake >nul 2>nul || set "PATH=%PATH%;C:\msys64\ucrt64\bin"
 where ninja >nul 2>nul || set "PATH=%PATH%;C:\msys64\ucrt64\bin"
