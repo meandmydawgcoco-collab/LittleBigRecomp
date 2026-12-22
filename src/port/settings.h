@@ -16,6 +16,7 @@ typedef enum {
     LBP_VOLUME,           /* percent */
     LBP_MUSIC, LBP_EFFECTS, LBP_AMBIENCE, LBP_VOICES,   /* percent, the game's own sound groups */
     LBP_RUMBLE,           /* percent */
+    LBP_TILT,             /* percent of a SIXAXIS, 0 leaves the pad's motion out */
     LBP_DEADZONE_L,       /* percent of the stick's way */
     LBP_DEADZONE_R,
     LBP_STICK_SPEED,      /* percent */
