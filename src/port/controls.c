@@ -4,8 +4,22 @@
 #include <math.h>
 #include <string.h>
 
+#if defined(_WIN32) || defined(LBP_PS5)
 #ifdef _WIN32
 #include <windows.h>
+#else
+/* the PS5: a DualSense and no keyboard */
+enum { VK_SPACE = 0x20, VK_SHIFT = 0x10, VK_RETURN = 0x0D, VK_BACK = 0x08, VK_LEFT = 0x25, VK_UP, VK_RIGHT, VK_DOWN };
+static int GetAsyncKeyState(int key) { (void)key; return 0; }
+#include <time.h>
+typedef unsigned long long ULONGLONG;
+static ULONGLONG GetTickCount64(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (ULONGLONG)t.tv_sec * 1000u + (ULONGLONG)t.tv_nsec / 1000000u;
+}
+#endif
 
 enum { A = 0x1000, B = 0x2000, X = 0x4000, Y = 0x8000, LB = 0x0100, RB = 0x0200,
        LS = 0x0040, RS = 0x0080, MENU = 0x0010, VIEW = 0x0020,

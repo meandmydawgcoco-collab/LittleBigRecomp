@@ -10,6 +10,8 @@
 #include <stdint.h>
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <time.h>
 #endif
 
 #define MOST 128
@@ -25,7 +27,9 @@ static unsigned long long ms_now(void)
 #ifdef _WIN32
     return GetTickCount64();
 #else
-    return 0;
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (unsigned long long)t.tv_sec * 1000ull + (unsigned long long)t.tv_nsec / 1000000ull;
 #endif
 }
 
@@ -35,8 +39,16 @@ static void utf8_to_wide(const char* s, int n, wchar_t* out, int cap)
     int k = MultiByteToWideChar(CP_UTF8, 0, s, n, out, cap - 1);
     out[k > 0 ? k : 0] = 0;
 #else
+    /* UTF-8 */
     int k = 0;
-    for (; k < n && k < cap - 1; k++) out[k] = (unsigned char)s[k];
+    for (int i = 0; i < n && s[i] && k < cap - 1; ) {
+        const unsigned char c = (unsigned char)s[i];
+        const int more = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+        unsigned v = more == 3 ? c & 7u : more == 2 ? c & 15u : more == 1 ? c & 31u : c;
+        i++;
+        for (int j = 0; j < more && i < n; j++, i++) v = v << 6 | ((unsigned char)s[i] & 63u);
+        out[k++] = (wchar_t)v;
+    }
     out[k] = 0;
 #endif
 }
