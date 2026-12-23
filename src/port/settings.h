@@ -40,6 +40,7 @@ typedef enum {
     LBP_NO_BUBBLE_FX,     /* 1.30: no sparkle when a score bubble is collected (RPCS3's "Disable Score Bubble FX") */
     LBP_NO_BLUR,          /* 1.30: no motion blur or depth of field (RPCS3's "Disable Blur") */
     LBP_PAUSE_IN_MENU,    /* the game waits while the settings menu is open */
+    LBP_VOICE_LANGUAGE,   /* 0: the disc's own, else one of the languages in voices.c */
     LBP_SETTING_COUNT
 } lbp_setting_id;
 
@@ -49,6 +50,8 @@ void lbp_setting_set(lbp_setting_id id, int value);   /* takes effect at once an
 
 typedef struct { float frame_ms, step_ms, busy_ms, worst_ms; unsigned frames; } lbp_frame_stats;
 extern lbp_frame_stats lbp_stats;
+
+void lbp_voices_install(void);   /* voices.c */
 
 int  lbp_menu_open(void);              /* the menu has the pad and the keys */
 int  lbp_game_has_focus(void);

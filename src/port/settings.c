@@ -57,6 +57,7 @@ static const struct { const char* name; int def, min, max; } k_set[LBP_SETTING_C
     [LBP_NO_BUBBLE_FX]     = { "no_bubble_fx", 0, 0, 1 },
     [LBP_NO_BLUR]          = { "no_blur", 0, 0, 1 },
     [LBP_PAUSE_IN_MENU]    = { "pause_in_menu", 1, 0, 1 },
+    [LBP_VOICE_LANGUAGE]   = { "voice_language", 0, 0, 14 },
 };
 static volatile int s_value[LBP_SETTING_COUNT];
 static int s_ready;
