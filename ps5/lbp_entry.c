@@ -30,6 +30,9 @@ int sceKernelUsleep(unsigned int microseconds);
 int sceSystemServiceHideSplashScreen(void);
 unsigned cellGcm_flip_request_count(void);   /* cellGcmSys.c: the game's flips so far */
 extern const char* g_hle_inflight[64];
+unsigned ppu_prof_gpr(int idx, int reg);
+void spu_coh_report(void (*out)(const char*));
+int ppu_prof_chain(int idx, char* out, int size);   /* its registers and callers */
 int ppu_prof_snapshot(int idx, unsigned* tid, unsigned* cia, const char** name);       /* ppu_hle.cpp: the system call each game thread is in */
 int sceSystemServiceLoadExec(const char* path, const char* const* argv);
 int lbp_main(int argc, char** argv);      /* boot_main.cpp's main, renamed when linking */
@@ -307,6 +310,23 @@ static void* frame_watch(void* arg)
     return NULL;
 }
 
+/* guest memory for the report: only addresses the game's own memory or its stacks have */
+extern uint8_t* vm_base;
+static unsigned guest_word(unsigned at)
+{
+    if ((at & 3) || !((at >= 0x10000 && at < 0x20000000) || (at >= 0xD0000000 && at < 0xD1000000))) return 0;
+    const uint8_t* p = vm_base + at;
+    return (unsigned)p[0] << 24 | (unsigned)p[1] << 16 | (unsigned)p[2] << 8 | p[3];
+}
+static void guest_words(unsigned at, int n)
+{
+    if (!guest_word(at) && !guest_word(at + 4) && !guest_word(at + 0x28)) return;
+    char line[460];
+    int k = snprintf(line, sizeof line, "    %08X:", at);
+    for (int i = 0; i < n && k < (int)sizeof line - 10; i++) k += snprintf(line + k, sizeof line - (size_t)k, " %X", guest_word(at + 4u * (unsigned)i));
+    lbp_ps5_log(line);
+}
+
 /* every 10 s for the first 3 minutes, then every minute: how many frames the game has asked to show and what each of
  * its threads is waiting in, so a start that stops shows where (the PC's thread dump is Windows-only) */
 static void* heartbeat(void* arg)
@@ -345,6 +365,29 @@ static void* heartbeat(void* arg)
         lbp_ps5_log(line);
         cpu_line(line, sizeof line);
         lbp_ps5_log(line);
+        /* the game stopped asking for pictures: once, where every thread is, twice in a row to tell waiting from turning */
+        static unsigned flips_was;
+        static int still, told;
+        const unsigned flips = cellGcm_flip_request_count();
+        still = flips == flips_was ? still + 1 : 0;
+        flips_was = flips;
+        if (still >= 2 && told < 2) {
+            told++;
+            lbp_ps5_log("FROZEN: no picture for 20 s; every game thread:");
+            for (int i = 0; i < 64; i++) {
+                unsigned tid, cia; const char* name;
+                char chain[420];
+                if (!ppu_prof_snapshot(i, &tid, &cia, &name) || !ppu_prof_chain(i, chain, sizeof chain)) continue;
+                snprintf(line, sizeof line, "  %u %.16s: %s", tid, name, chain);
+                lbp_ps5_log(line);
+                if (strncmp(name, "respump", 7) && strncmp(name, "Job Manager", 11)) continue;
+                /* what these two wait for: the memory their registers name, and what that names in turn */
+                const unsigned at = ppu_prof_gpr(i, strncmp(name, "respump", 7) ? 30 : 31);
+                guest_words(at, 48);
+                for (unsigned o = 0x68; o <= 0x74; o += 4) if (at) guest_words(guest_word(at + o), 24);
+            }
+            spu_coh_report(lbp_ps5_log);
+        }
         prof_tick(s);
     }
     return NULL;

@@ -425,8 +425,12 @@ static void sound_groups(ppu_context* ctx)
 /* at the end of every frame */
 extern "C" void lbp_game_settings(ppu_context* ctx)
 {
+#ifndef LBP_V130   /* 1.01's addresses; 1.30 has no such switch, and its sound groups aren't found yet */
     vm_write8(ALL_LEVELS, (uint8_t)lbp_setting(LBP_ALL_LEVELS));
     const double f1 = ctx->fpr[1];   /* the caller is in the middle of a function */
     sound_groups(ctx);
     ctx->fpr[1] = f1;
+#else
+    (void)ctx;
+#endif
 }
