@@ -4,6 +4,7 @@
 #include <string.h>
 extern "C" float lbp_frame_step(float chosen);
 extern "C" void lbp_frame_end(float step);
+extern "C" void lbp_before_flip(void);
 extern "C" int lbp_split_skip(unsigned lr);   /* frame_step.c: research, LBP_SPLIT=<call address> */
 extern "C" void lbp_game_settings(ppu_context* ctx);
 extern "C" void lbp_creature(ppu_context* ctx);

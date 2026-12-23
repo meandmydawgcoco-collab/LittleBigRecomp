@@ -124,7 +124,7 @@ static const row k_controls[] = {
     SLIDER(L"Right stick dead zone", LBP_DEADZONE_R, 5, L"How far the stick moves before the game notices."),
     SLIDER(L"Stick sensitivity", LBP_STICK_SPEED, 10, L"Above 100% reaches full speed sooner."),
     SLIDER(L"Vibration", LBP_RUMBLE, 10, L"0% turns it off."),
-    SLIDER(L"Tilt to move the head", LBP_TILT, 10, L"DualSense: how far the head follows the pad. 100% is like a PS3, 0% turns it off."),
+    SLIDER(L"Tilt to move the head", LBP_TILT, 10, L"DualSense: how far the head follows the pad. 100% is like a PS3, 200% is twice that, 0% turns it off."),
 };
 static const row k_cheats[] = {
     SLIDER(L"Game speed", LBP_GAME_SPEED, 25, L"Slow motion or fast forward."),

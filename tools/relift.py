@@ -131,6 +131,9 @@ def hook_frames():
     patch_lifted("\nloc_00023078:\n",
                  "        LBP_HOOK_FRAME_END(ctx->gpr[9]);\n",
                  until="        { double a = ctx->fpr[13]; double b = ctx->fpr[29];")
+    # func_00458048, which every picture shown goes through: the opening film has a loop of its own
+    patch_lifted("\nvoid func_00458048(ppu_context* ctx) { PPU_FN_ENTER(ctx, 0x00458048u);\n",
+                 "        lbp_before_flip();\n")
 
 
 def hook_cheats():

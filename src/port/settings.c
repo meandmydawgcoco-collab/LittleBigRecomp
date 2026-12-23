@@ -21,7 +21,7 @@ static const struct { const char* name; int def, min, max; } k_set[LBP_SETTING_C
     [LBP_AMBIENCE]      = { "ambience", 100, 0, 100 },
     [LBP_VOICES]        = { "voices", 100, 0, 100 },
     [LBP_RUMBLE]        = { "rumble", 100, 0, 100 },
-    [LBP_TILT]          = { "tilt", 30, 0, 100 },
+    [LBP_TILT]          = { "head_tilt", 100, 0, 200 },
     [LBP_DEADZONE_L]    = { "deadzone_left", 20, 0, 60 },
     [LBP_DEADZONE_R]    = { "deadzone_right", 20, 0, 60 },
     [LBP_STICK_SPEED]   = { "stick_speed", 100, 50, 200 },
