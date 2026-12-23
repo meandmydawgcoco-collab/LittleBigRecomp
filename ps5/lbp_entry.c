@@ -104,6 +104,7 @@ __attribute__((constructor(100))) static void lbp_ps5_environment(void)
     /* start job managers only when the game asks, as the PS3 does: without it about 1 start in 50 froze while loading */
     setenv("SPURS_IDLE_PROBE", "0", 0);
     setenv("SPU_LOCKLINE_SPIN", "1", 0);   /* lockline as a plain spin lock, no kernel calls: 27.0 -> 27.2 fps moving */
+    setenv("PS3RECOMP_SPU_LIVE_HOLDERS", "1", 0);   /* a write to a line no SPU waits for skips the search: ~0.4 fps */
     /* a diagnostic that reserves the low 4 GB: the PS5's own allocator lives there */
     setenv("PS3_NO_GUEST_PTR_TRAP", "1", 0);
     setenv("LBP_SETTINGS", APP "/settings.ini", 0);
@@ -346,6 +347,13 @@ static void* heartbeat(void* arg)
         s += step;
         char line[480];
         int n = snprintf(line, sizeof line, "heartbeat %ds: %u flips;", s, cellGcm_flip_request_count());
+        if (s == 60) {
+            extern int emutls_fast_state(unsigned*, unsigned*, uintptr_t*);
+            unsigned threads, full; uintptr_t w[6]; const int on = emutls_fast_state(&threads, &full, w);
+            n += snprintf(line + n, sizeof line - n, " quick thread variables %d, %u threads, %u without room, words %llX %llX %llX %llX self %llX at %u;", on, threads, full,
+                          (unsigned long long)w[0], (unsigned long long)w[1], (unsigned long long)w[2], (unsigned long long)w[3],
+                          (unsigned long long)w[4], (unsigned)w[5]);
+        }
         for (int t = 0; t < 64 && n < (int)sizeof line - 40; t++)
             if (g_hle_inflight[t]) n += snprintf(line + n, sizeof line - (size_t)n, " t%d %s", t, g_hle_inflight[t]);
         lbp_ps5_log(line);
@@ -445,6 +453,7 @@ int main(void)
     }
     char* argv[] = { (char*)"LittleBigRecomp", (char*)APP "/game/EBOOT.elf", NULL };
     widen_cpus();
+    { extern void emutls_fast_begin(void); emutls_fast_begin(); }
     pthread_t beat;
     if (pthread_create(&beat, NULL, heartbeat, NULL) == 0) pthread_detach(beat);
     lbp_ps5_log("starting the game");
