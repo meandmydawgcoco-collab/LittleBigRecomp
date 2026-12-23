@@ -101,6 +101,8 @@ __attribute__((constructor(100))) static void lbp_ps5_environment(void)
     setenv("VK_DRAW_BATCH", "1", 0);
     /* the game asks SPURS for 5 SPUs and its jobs fill them all frame: 8 lanes run it ~1 fps faster while moving */
     setenv("SPURS_LANES", "8", 0);
+    /* start job managers only when the game asks, as the PS3 does: without it about 1 start in 50 froze while loading */
+    setenv("SPURS_IDLE_PROBE", "0", 0);
     setenv("SPU_LOCKLINE_SPIN", "1", 0);   /* lockline as a plain spin lock, no kernel calls: 27.0 -> 27.2 fps moving */
     /* a diagnostic that reserves the low 4 GB: the PS5's own allocator lives there */
     setenv("PS3_NO_GUEST_PTR_TRAP", "1", 0);
@@ -385,6 +387,8 @@ static void* heartbeat(void* arg)
                 const unsigned at = ppu_prof_gpr(i, strncmp(name, "respump", 7) ? 30 : 31);
                 guest_words(at, 48);
                 for (unsigned o = 0x68; o <= 0x74; o += 4) if (at) guest_words(guest_word(at + o), 24);
+                /* the file being unpacked: its job sets the first word of the line at +8 when it's done */
+                if (at && !strncmp(name, "respump", 7)) { const unsigned f = guest_word(at + 0x6c); if (f) { guest_words(guest_word(f + 8), 32); guest_words(guest_word(f + 0xc), 8); } }
             }
             spu_coh_report(lbp_ps5_log);
         }
