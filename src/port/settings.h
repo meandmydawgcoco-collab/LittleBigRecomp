@@ -38,6 +38,7 @@ typedef enum {
     LBP_UNLIMITED_THERMO, /* create mode: the level limits made four times as large */
     LBP_UNLOCK_ALL,       /* every Popit item in the profile (1.30; unlock.c, on the next start) */
     LBP_PAUSE_IN_MENU,    /* the game waits while the settings menu is open */
+    LBP_VOICE_LANGUAGE,   /* 0: the disc's own, else one of the languages in voices.c */
     LBP_SETTING_COUNT
 } lbp_setting_id;
 
@@ -47,6 +48,8 @@ void lbp_setting_set(lbp_setting_id id, int value);   /* takes effect at once an
 
 typedef struct { float frame_ms, step_ms, busy_ms, worst_ms; unsigned frames; } lbp_frame_stats;
 extern lbp_frame_stats lbp_stats;
+
+void lbp_voices_install(void);   /* voices.c */
 
 int  lbp_menu_open(void);              /* the menu has the pad and the keys */
 int  lbp_game_has_focus(void);

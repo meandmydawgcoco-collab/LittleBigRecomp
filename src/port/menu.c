@@ -103,8 +103,12 @@ static const row k_display[] = {
     CHOICE(L"Picture shape", LBP_STRETCH, k_012, k_shape, L"Filling a screen that isn't 16:9 stretches the picture."),
     CHOICE(L"Counter", LBP_SHOW_FPS, k_012, k_counter, L"Shown in the corner while you play."),
 };
+static const int k_voice[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 };
+static const wchar_t* const k_voice_names[] = { L"The game's own", L"English", L"Chinese", L"Danish", L"Dutch", L"Finnish", L"French", L"German",
+    L"Italian", L"Japanese", L"Korean", L"Norwegian", L"Portuguese", L"Spanish", L"Swedish" };   /* as in voices.c */
 static const row k_sound[] = {
     SLIDER(L"Everything", LBP_VOLUME, 5, L"The whole game, films too."),
+    CHOICE(L"Voice language", LBP_VOICE_LANGUAGE, k_voice, k_voice_names, L"The narrator and the films, from the next start. Your disc must have that language, as the European one does; if not, you hear the usual one."),
 #ifndef LBP_V130   /* not found in 1.30 yet */
     SLIDER(L"Music", LBP_MUSIC, 5, L"The songs in the levels and the Pod."),
     SLIDER(L"Effects", LBP_EFFECTS, 5, L"Jumps, grabs, Popit and machines."),
@@ -980,6 +984,7 @@ __attribute__((constructor)) static void lbp_menu_start(void)
     g_ps3_host_options.file_hidden = file_hidden;
 #endif
     lbp_controls_install();
+    lbp_voices_install();
     if (lbp_setting(LBP_FULLSCREEN)) _putenv_s("PS3RECOMP_FULLSCREEN", "1");   /* full screen from the first picture */
     g_ps3_host_options.key_down = key_down;
 #ifdef LBP_V130
