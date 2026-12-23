@@ -132,19 +132,64 @@ static int dangling(const wchar_t* link, const wchar_t* inside)
     return exists(link) && !exists(p);
 }
 
-/* The disc link points nowhere (the install or the extracted disc was moved): ask for the disc's folder
- * now and link to it again, instead of only saying the game is missing. 1 when disc\PS3_GAME is back. */
-static int relink_disc(void)
+/* an extracted LittleBigPlanet disc (the European one this is built from), by the ID in its PARAM.SFO */
+static int is_disc(const wchar_t* folder)
 {
-    wchar_t disc[MAX_PATH * 3];
-    wcscpy(disc, under(L"disc"));
-    if (!dangling(disc, L"PS3_GAME") || !(GetFileAttributesW(disc) & FILE_ATTRIBUTE_REPARSE_POINT)) return 0;
-    MessageBoxW(NULL, L"The link to your extracted disc points to a folder that isn't there any more "
-                      L"(it was moved or renamed).\n\nNext, pick your extracted disc's folder where it is now "
-                      L"(the one with PS3_GAME in it), and it's linked again.",
-                L"LittleBigPlanet", MB_OK | MB_ICONINFORMATION);
+    wchar_t p[MAX_PATH * 3];
+    char data[8192];
+    swprintf(p, MAX_PATH * 3, L"%ls\\PS3_GAME\\PARAM.SFO", folder);
+    FILE* f = _wfopen(p, L"rb");
+    if (!f) return 0;
+    size_t n = fread(data, 1, sizeof data, f);
+    fclose(f);
+    for (size_t i = 0; i + 9 <= n; i++) if (!memcmp(data + i, "BCES00141", 9)) return 1;
+    return 0;
+}
+
+/* place itself, or a folder right inside it */
+static int disc_under(const wchar_t* place, wchar_t* out)
+{
+    if (is_disc(place)) { wcscpy(out, place); return 1; }
+    wchar_t pattern[MAX_PATH * 3];
+    swprintf(pattern, MAX_PATH * 3, L"%ls\\*", place);
+    WIN32_FIND_DATAW f;
+    HANDLE h = FindFirstFileW(pattern, &f);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    int found = 0;
+    do {
+        if (!(f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || f.cFileName[0] == L'.') continue;
+        swprintf(out, MAX_PATH * 3, L"%ls\\%ls", place, f.cFileName);
+        found = is_disc(out);
+    } while (!found && FindNextFileW(h, &f));
+    FindClose(h);
+    return found;
+}
+
+/* the extracted disc moved along with the install, or in one of the usual places */
+static int find_disc(const wchar_t* top, wchar_t* out)
+{
+    static const wchar_t* const home[] = { L"Downloads", L"Desktop", L"Documents" };
+    wchar_t place[MAX_PATH * 2], user[MAX_PATH];
+    wcscpy(place, top);
+    for (int up = 0; up < 3; up++) {    /* beside this program, then the two folders above it */
+        if (disc_under(place, out)) return 1;
+        wchar_t* cut = wcsrchr(place, L'\\');
+        if (!cut || wcslen(place) <= 3) break;
+        *cut = 0;
+        if (wcslen(place) == 2) wcscat(place, L"\\");
+    }
+    if (GetEnvironmentVariableW(L"USERPROFILE", user, MAX_PATH))
+        for (int i = 0; i < 3; i++) {
+            swprintf(place, MAX_PATH * 2, L"%ls\\%ls", user, home[i]);
+            if (disc_under(place, out)) return 1;
+        }
+    return 0;
+}
+
+static int ask_disc(wchar_t* folder)
+{
     BROWSEINFOW pick = { 0 };
-    wchar_t name[MAX_PATH], folder[MAX_PATH * 2] = { 0 }, check[MAX_PATH * 3];
+    wchar_t name[MAX_PATH];
     pick.pszDisplayName = name;
     pick.lpszTitle = L"Your extracted LittleBigPlanet disc (the folder with PS3_GAME in it)";
     pick.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
@@ -155,9 +200,28 @@ static int relink_disc(void)
     if (!ok) return 0;
     size_t n = wcslen(folder);   /* the PS3_GAME folder itself picked: its parent is the disc */
     if (n > 9 && !_wcsicmp(folder + n - 9, L"\\PS3_GAME")) folder[n - 9] = 0;
-    swprintf(check, MAX_PATH * 3, L"%ls\\PS3_GAME\\PARAM.SFO", folder);
-    if (!exists(check)) return 0;
-    RemoveDirectoryW(disc);      /* only the link: the folder it pointed at is untouched */
+    return 1;
+}
+
+/* disc\PS3_GAME isn't there: the install or the extracted disc was moved, and the link points nowhere or was
+ * lost on the way (moving to another drive can leave an empty folder, or nothing). Look for the disc nearby,
+ * ask only when it isn't, and link to it again. 1 when disc\PS3_GAME is back. */
+static int relink_disc(const wchar_t* top)
+{
+    wchar_t disc[MAX_PATH * 3], folder[MAX_PATH * 3] = { 0 };
+    wcscpy(disc, under(L"disc"));
+    if (!find_disc(top, folder)) {
+        const wchar_t* why = L"Your extracted LittleBigPlanet disc is no longer where it was (its folder or this one was moved or renamed).";
+        for (;;) {
+            wchar_t text[1024];
+            swprintf(text, 1024, L"%ls\n\nNext, pick the disc's folder where it is now (the one with PS3_GAME in it). "
+                                 L"Your save and settings stay as they are.", why);
+            if (MessageBoxW(NULL, text, L"LittleBigPlanet", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK || !ask_disc(folder)) return 0;
+            if (is_disc(folder)) break;
+            why = L"That folder isn't the European LittleBigPlanet disc (BCES00141).";
+        }
+    }
+    RemoveDirectoryW(disc);      /* only a link or an empty folder goes: what a link points at is untouched */
     wchar_t command[MAX_PATH * 8];
     swprintf(command, MAX_PATH * 8, L"cmd.exe /d /c mklink /J \"%ls\" \"%ls\"", disc, folder);
     STARTUPINFOW si = { .cb = sizeof si };
@@ -275,9 +339,10 @@ int WINAPI wWinMain(HINSTANCE a, HINSTANCE b, PWSTR args, int show)
     if (!updated && !exists(under(L"build\\LittleBigRecomp.exe")) && exists(under(L"LittleBigRecomp"))) wcscat(s_root, L"\\LittleBigRecomp");
     if (!exists(under(L"build\\LittleBigRecomp.exe")))
         return stop(L"The game hasn't been built yet. See README.md for how to build it from your own copy.");
-    if (!updated && !exists(under(L"disc\\PS3_GAME"))) relink_disc();
-    if (!exists(under(L"game\\EBOOT.elf")) || (!updated && !exists(under(L"disc\\PS3_GAME"))))
-        return stop(L"Your own copy of the game is missing. See README.md for how to add it.");
+    if (!exists(under(L"game\\EBOOT.elf")))
+        return stop(L"The game's program (game\\EBOOT.elf) is missing from this folder. Run \"Build LittleBigPlanet\" again to add it: it keeps what's already done.");
+    if (!updated && !exists(under(L"disc\\PS3_GAME")) && !relink_disc(top))
+        return stop(L"The game needs your extracted LittleBigPlanet disc (the folder with PS3_GAME in it) to start. Start it again when you know where that is.");
     SECURITY_ATTRIBUTES share = { sizeof share, NULL, TRUE };
     wchar_t command[MAX_PATH * 8];
     CreateDirectoryW(under(L"run"), NULL);

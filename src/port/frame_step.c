@@ -125,9 +125,12 @@ int lbp_split_skip(unsigned lr)
     return want && lr == want && (s_frame_no & 1) && now_ms() > after;
 }
 
+static int s_paced;     /* the frame about to be shown has waited already */
+
 /* at the end of a frame */
 void lbp_frame_end(float unused)
 {
+    s_paced = 1;
     static double beat, woke;
     s_frame_no++;
     const int limit = lbp_setting(LBP_FPS_LIMIT);
@@ -179,4 +182,20 @@ void lbp_frame_end(float unused)
         }
     }
     woke = now;
+}
+
+/* before every picture is shown, whichever of the game's loops made it. The opening film has one of its
+ * own, run while the game loads behind it, that never gets to lbp_frame_end: it showed a picture a
+ * refresh, twice as fast as it should, at any limit (#13). */
+void lbp_before_flip(void)
+{
+    static double beat;
+    const int paced = s_paced;
+    s_paced = 0;
+    const float film = film_pace();
+    if (paced || film <= 0.0f) return;
+    const double now = now_ms();
+    beat += STEP * film;
+    if (beat < now - MAKE_UP || beat > now + 200.0) beat = now;
+    wait_until(beat);
 }

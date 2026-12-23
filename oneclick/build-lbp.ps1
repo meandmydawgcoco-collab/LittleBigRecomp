@@ -11,7 +11,7 @@ param(
     [string]$Firmware = '',
     [string]$Disc = '',
     [string]$Eboot = '',
-    [string]$Ref = 'v0.1.17-beta',
+    [string]$Ref = 'v0.1.19-beta',
     [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
@@ -64,6 +64,116 @@ $Src = Join-Path $Root 'LittleBigRecomp'
 Write-Host "It goes in $Root. The first build takes about 10 minutes, plus any downloads."
 Write-Host ''
 if ($Root -match ' ') { Fail "the folder '$Root' has a space in it, which the build tools can't handle. Pick one without." }
+
+# ---- 0. your own files, asked for and checked before anything long starts --------------------------
+# Each question comes back after a wrong answer, and says what was wrong. What an earlier run got is kept.
+Add-Type -AssemblyName System.Windows.Forms
+function Get-DiscProblem([string]$d) {
+    # what is wrong with a picked disc, or nothing
+    if (Test-Path -LiteralPath $d -PathType Container) {
+        $sfo = Join-Path $d 'PS3_GAME\PARAM.SFO'
+        if (-not (Test-Path -LiteralPath $sfo)) { return "that folder has no PS3_GAME in it. Pick the folder that contains PS3_GAME." }
+        $id = Get-DiscId $sfo
+        if ($id -and $id -ne 'BCES00141') { return "that disc is $id. The port only works with the European disc (BCES00141) for now." }
+    } elseif (-not (Test-Path -LiteralPath $d)) { return 'that file isn''t there.' }
+    elseif ((Get-Item -LiteralPath $d).Length -lt 100MB) { return 'that file is far too small to be the disc.' }
+    return $null
+}
+function Get-EbootProblem([string]$e) {
+    if (-not (Test-Path -LiteralPath $e)) { return 'that file isn''t there.' }
+    $h = New-Object byte[] 4
+    $f = [IO.File]::OpenRead((Resolve-Path -LiteralPath $e).ProviderPath)
+    try { [void]$f.Read($h, 0, 4) } finally { $f.Close() }
+    if ($h[0] -eq 0x7F -and $h[1] -eq 0x45 -and $h[2] -eq 0x4C -and $h[3] -eq 0x46) { return $null }
+    if ($h[0] -eq 0x53 -and $h[1] -eq 0x43 -and $h[2] -eq 0x45) { return 'that is the EBOOT.BIN as it is on the disc, still encrypted. It needs the decrypted one (.elf).' }
+    return 'that file isn''t an .elf.'
+}
+function Get-Flash([string]$folder) {
+    # the PS3 system files in an RPCS3 folder, or in a dev_flash folder itself
+    if (-not $folder) { return $null }
+    $d = if ((Split-Path $folder -Leaf) -eq 'dev_flash') { $folder } else { Join-Path $folder 'dev_flash' }
+    if (Test-Path -LiteralPath (Join-Path $d 'sys\external')) { return $d }
+    return $null
+}
+function Find-Rpcs3 {
+    # portable RPCS3 is often at the top of another drive (D:\rpcs3-...): the launcher looks there too
+    $drives = Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue | ForEach-Object { $_.Root }
+    foreach ($place in @("$env:USERPROFILE\Downloads", "$env:USERPROFILE\Desktop", "$env:USERPROFILE\Documents") + $drives) {
+        $hit = Get-ChildItem $place -Directory -Filter 'rpcs3*' -ErrorAction SilentlyContinue |
+            Where-Object { (Get-Flash $_.FullName) -or (Test-Path (Join-Path $_.FullName "config\vfs.yml")) } | Select-Object -First 1
+        if ($hit) { return $hit.FullName }
+    }
+    return $null
+}
+function Pick-File([string]$title, [string]$filter) {
+    $f = New-Object System.Windows.Forms.OpenFileDialog
+    $f.Title = $title; $f.Filter = $filter
+    if ($f.ShowDialog() -eq 'OK') { return $f.FileName }
+    return $null
+}
+function Pick-Folder([string]$title) {
+    $d = New-Object System.Windows.Forms.FolderBrowserDialog
+    $d.Description = $title
+    if ($d.ShowDialog() -eq 'OK') { return $d.SelectedPath }
+    return $null
+}
+# asks until the answer has no problem; Cancel stops
+function Pick-Good([scriptblock]$pick, [scriptblock]$problem, [string]$none) {
+    while ($true) {
+        $p = & $pick
+        if (-not $p) { Fail $none }
+        $why = & $problem $p
+        if (-not $why) { return $p }
+        Write-Host "  Not that one: $why" -ForegroundColor Yellow
+        if (-not (Ask '  Pick another one?')) { Fail $none }
+    }
+}
+$getLevels = $null
+if (-not $Yes) {
+    Say 'Three things of your own are needed. They''re all checked now, then the rest runs by itself:'
+    Write-Host '  1. your LittleBigPlanet disc, the European one (BCES00141): an .iso, or a folder with PS3_GAME in it'
+    Write-Host '  2. that disc''s EBOOT, decrypted (EBOOT.elf)'
+    Write-Host '  3. the PS3 firmware, installed in RPCS3 (free: rpcs3.net, then File > Install Firmware)'
+    Write-Host ''
+    if (Test-Path (Join-Path $Src 'disc\PS3_GAME')) { Write-Host '  1. Disc: already there from last time' -ForegroundColor Green }
+    else {
+        if (-not $Disc) {
+            if (Ask '  1. Is your disc an .iso file? (N = a folder with PS3_GAME in it)') {
+                $Disc = Pick-Good { Pick-File 'Your own LittleBigPlanet disc (.iso)' 'Disc image (*.iso)|*.iso' } { param($p) Get-DiscProblem $p } 'no disc was picked.'
+            } else {
+                $Disc = Pick-Good { Pick-Folder 'The folder of your extracted disc (it has PS3_GAME in it)' } { param($p) Get-DiscProblem $p } 'no disc was picked.'
+            }
+        }
+        Write-Host "  1. Disc: $Disc" -ForegroundColor Green
+    }
+    if (Test-Path (Join-Path $Src 'game\EBOOT.elf')) { Write-Host '  2. EBOOT.elf: already there from last time' -ForegroundColor Green }
+    else {
+        if (-not $Eboot) {
+            Write-Host '  2. Now pick your decrypted EBOOT.elf (from the disc itself, not from the 1.30 update).'
+            $Eboot = Pick-Good { Pick-File 'Your decrypted EBOOT.elf' 'Decrypted EBOOT (*.elf)|*.elf|All files (*.*)|*.*' } { param($p) Get-EbootProblem $p } 'no EBOOT.elf was picked.'
+        }
+        Write-Host "  2. EBOOT.elf: $Eboot" -ForegroundColor Green
+    }
+    if ($env:PS3_DEV_FLASH -or (Test-Path (Join-Path $Root 'dev_flash'))) { Write-Host '  3. PS3 firmware: found' -ForegroundColor Green }
+    else {
+        if (-not (Get-Flash $Firmware)) { $Firmware = Find-Rpcs3 }
+        while (-not $Firmware) {
+            Write-Host '  3. RPCS3 wasn''t found in Downloads, Desktop, Documents or at the top of a drive.' -ForegroundColor Yellow
+            if (-not (Ask '  Pick the RPCS3 folder now? (N = later, but the game won''t start without the firmware)')) { break }
+            $picked = Pick-Folder 'The RPCS3 folder (it has dev_flash in it)'
+            if ($picked -and (Get-Flash $picked)) { $Firmware = $picked }
+            elseif ($picked) { Write-Host '  That RPCS3 has no firmware yet: in RPCS3, File > Install Firmware. Then pick it again.' -ForegroundColor Yellow }
+        }
+        if ($Firmware) { Write-Host "  3. PS3 firmware: $Firmware" -ForegroundColor Green }
+    }
+    if (-not (Test-Path (Join-Path $Src 'levels\list.tsv'))) {
+        Write-Host ''
+        Write-Host 'The menu''s Levels page can download and play levels other players made. It needs a list of them first.'
+        $getLevels = Ask 'Get that list at the end? It adds 15 to 30 minutes (or later: run "Get Community Levels.bat")'
+    }
+    Write-Host ''
+    Say 'That''s everything. If a tool is missing it asks once more, then you can leave it alone.'
+}
 
 # ---- 1. the tools the build needs --------------------------------------------------------------
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
@@ -187,20 +297,8 @@ try {
     Run 'Installing Python packages' { Invoke-Python -m pip install --quiet --disable-pip-version-check -r ps3recomp\requirements.txt }
 
     # ---- 3. your own game -------------------------------------------------------------------------
-    Add-Type -AssemblyName System.Windows.Forms
     if (-not (Test-Path 'disc\PS3_GAME')) {
-        if (-not $Disc) {
-            Say 'Pick YOUR OWN LittleBigPlanet disc (Europe, BCES00141): its .iso file.'
-            Write-Host '  (Already extracted? Press Cancel, then pick the folder that has PS3_GAME in it.)'
-            $f = New-Object System.Windows.Forms.OpenFileDialog
-            $f.Title = 'Your own LittleBigPlanet disc (.iso)'; $f.Filter = 'Disc image (*.iso)|*.iso'
-            if ($f.ShowDialog() -eq 'OK') { $Disc = $f.FileName }
-            else {
-                $d = New-Object System.Windows.Forms.FolderBrowserDialog
-                $d.Description = 'The folder of your extracted disc (it has PS3_GAME in it)'
-                if ($d.ShowDialog() -eq 'OK') { $Disc = $d.SelectedPath } else { Fail 'no disc was picked.' }
-            }
-        }
+        if (-not $Disc) { Fail 'no disc was given (-Disc).' }
         if (Test-Path $Disc -PathType Container) {
             if (-not (Test-Path (Join-Path $Disc 'PS3_GAME'))) { Fail "'$Disc' has no PS3_GAME folder in it." }
             Say 'Linking your extracted disc...'
@@ -226,16 +324,9 @@ try {
               'is different on other discs. Asked for in github.com/meandmydawgcoco-collab/LittleBigRecomp/issues')
     }
     if (-not (Test-Path 'game\EBOOT.elf')) {
-        if (-not $Eboot) {
-            Say 'Pick YOUR OWN decrypted EBOOT.elf (EBOOT.BIN from your disc, decrypted with your own console''s or RPCS3''s files).'
-            $f = New-Object System.Windows.Forms.OpenFileDialog
-            $f.Title = 'Your decrypted EBOOT.elf'; $f.Filter = 'Decrypted EBOOT (*.elf)|*.elf|All files (*.*)|*.*'
-            if ($f.ShowDialog() -eq 'OK') { $Eboot = $f.FileName } else { Fail 'no EBOOT.elf was picked.' }
-        }
-        $head = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $Eboot).ProviderPath)[0..3]
-        if (-not ($head[0] -eq 0x7F -and $head[1] -eq 0x45 -and $head[2] -eq 0x4C -and $head[3] -eq 0x46)) {
-            Fail 'that EBOOT isn''t decrypted (it doesn''t start like an .elf). Decrypt your own EBOOT.BIN first.'
-        }
+        if (-not $Eboot) { Fail 'no EBOOT.elf was given (-Eboot).' }
+        $why = Get-EbootProblem $Eboot
+        if ($why) { Fail "${Eboot}: $why" }
         New-Item -ItemType Directory -Force game | Out-Null
         Copy-Item $Eboot 'game\EBOOT.elf'
     }
@@ -268,11 +359,6 @@ foreach ($f in 'Get Community Levels.bat', 'get-levels.ps1') { Copy-Item (Join-P
 # the launcher finds the PS3 firmware in dev_flash next to it, or in an RPCS3 folder in one of these places
 $fw = $env:PS3_DEV_FLASH
 if (-not $fw -and (Test-Path (Join-Path $Root 'dev_flash'))) { $fw = Join-Path $Root 'dev_flash' }
-if (-not $fw -and -not $Firmware -and -not $Yes) {
-    Write-Host ''
-    $Firmware = Read-Host 'Where is RPCS3 (the folder with dev_flash in it)? Paste it, or press Enter to look in Downloads, Desktop and Documents'
-    $Firmware = $Firmware.Trim().Trim('"')
-}
 if (-not $fw -and $Firmware) {
     $flash = if ((Split-Path $Firmware -Leaf) -eq 'dev_flash') { $Firmware } else { Join-Path $Firmware 'dev_flash' }
     if (Test-Path $flash) {
@@ -282,12 +368,7 @@ if (-not $fw -and $Firmware) {
     } else { Write-Host "No dev_flash in $Firmware, so it looks in the usual places instead." -ForegroundColor Yellow }
 }
 if (-not $fw) {
-    # portable RPCS3 is often at the top of another drive (D:\rpcs3-...): the launcher looks there too
-    $drives = Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue | ForEach-Object { $_.Root }
-    foreach ($place in @("$env:USERPROFILE\Downloads", "$env:USERPROFILE\Desktop", "$env:USERPROFILE\Documents") + $drives) {
-        $hit = Get-ChildItem $place -Directory -Filter 'rpcs3*' -ErrorAction SilentlyContinue | Where-Object { (Test-Path (Join-Path $_.FullName 'dev_flash')) -or (Test-Path (Join-Path $_.FullName 'config\vfs.yml')) } | Select-Object -First 1
-        if ($hit) { $fw = $hit.FullName; break }
-    }
+    $fw = Find-Rpcs3
 }
 Write-Host ''
 Write-Host 'Done! "Play LittleBigPlanet" is on your desktop.' -ForegroundColor Green
@@ -297,9 +378,8 @@ if (-not $fw) {
 }
 # ---- 6. the community levels' list, once ----------------------------------------------------------
 if (-not (Test-Path (Join-Path $Src 'levels\list.tsv'))) {
-    Write-Host ''
-    Say 'The menu''s Levels page can download and play levels other players made. It needs a list of them first.'
-    if (Ask 'Get the list now? It takes about 15 to 30 minutes (or later: run "Get Community Levels.bat")') {
+    if ($null -eq $getLevels) { $getLevels = [bool]$Yes }
+    if ($getLevels) {
         & (Join-Path $Root 'get-levels.ps1') -Root $Root -Yes
     } else { Write-Host "Later: run `"Get Community Levels.bat`" in $Root" }
 }

@@ -25,17 +25,21 @@ No game code, assets, keys or game-derived output are in this repository.
 
 Download **`LittleBigPlanet-OneClick-Windows.zip`** from the
 [latest release](https://github.com/meandmydawgcoco-collab/LittleBigRecomp/releases/latest), unzip it
-and double-click **`Build LittleBigPlanet.bat`**. It:
+and double-click **`Build LittleBigPlanet.bat`**. **Have these three ready**, they are your own and nothing here
+downloads or decrypts them:
 
-1. lists any free build tools you're missing (Git, Python, Visual Studio Build Tools, LLVM, the
+- your **LittleBigPlanet disc**, the European one (BCES00141): an `.iso`, or a folder with `PS3_GAME` in it,
+- that disc's **`EBOOT.elf`**: its `EBOOT.BIN`, decrypted (not the one from the 1.30 update),
+- the **PS3 firmware**, installed once in [RPCS3](https://rpcs3.net) (File > Install Firmware).
+
+It asks for them first and checks each one: a wrong pick says what's wrong and asks again. After that it can run alone:
+
+1. it lists any free build tools you're missing (Git, Python, Visual Studio Build Tools, LLVM, the
    Vulkan SDK) and installs them with winget if you say yes,
-2. downloads this source into `C:\LittleBigPlanet-PC`,
-3. asks for **your own** disc (the `.iso`, or an extracted folder with `PS3_GAME` in it) and your own
-   decrypted `EBOOT.elf`. It never downloads or decrypts anything from the game,
-4. builds the game (about 10 minutes the first time), and puts **Play LittleBigPlanet** on your desktop.
+2. downloads this source into `C:\LittleBigPlanet-PC` (or the folder you typed),
+3. builds the game (about 10 minutes the first time), and puts **Play LittleBigPlanet** on your desktop.
 
-You also need the PS3 firmware, installed once in [RPCS3](https://rpcs3.net) kept in your Downloads,
-Desktop or Documents folder. The builder tells you if it can't find it.
+If it stops, run it again: what's done already is kept.
 
 ## Status
 
