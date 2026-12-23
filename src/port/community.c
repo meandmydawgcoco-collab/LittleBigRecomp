@@ -12,16 +12,20 @@
  * nothing done there reaches the story. It is made while the game starts,
  * before anything is open, and only lasts for that start. */
 #include "community.h"
+#if defined(_WIN32) || defined(LBP_PS5)
 #ifdef _WIN32
 #include <windows.h>
 #include <winhttp.h>
 #include <bcrypt.h>
+#pragma comment(lib, "winhttp.lib")
+#pragma comment(lib, "bcrypt.lib")
+#else
+#include "../../ps5/community_ps5.h"   /* the PS5: its own files, SHA-1 and HTTPS */
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#pragma comment(lib, "winhttp.lib")
-#pragma comment(lib, "bcrypt.lib")
 
 #ifdef LBP_V130
 #define NEWEST      0x272u          /* the game as updated to 1.30 */
@@ -116,6 +120,9 @@ static volatile LONG s_state;
 static wchar_t s_say[160];
 static char s_ready[41];
 
+#ifdef LBP_PS5
+static int sha1(const uint8_t* b, size_t n, uint8_t out[20]) { return lbp_sha1(b, n, out); }
+#else
 static int sha1(const uint8_t* b, size_t n, uint8_t out[20])
 {
     BCRYPT_ALG_HANDLE a;
@@ -124,8 +131,17 @@ static int sha1(const uint8_t* b, size_t n, uint8_t out[20])
     BCryptCloseAlgorithmProvider(a, 0);
     return ok;
 }
+#endif
 static void hex(const uint8_t* b, char out[41]) { for (int i = 0; i < 20; i++) sprintf(out + 2 * i, "%02x", b[i]); }
 
+#ifdef LBP_PS5
+static uint8_t* ask(HINTERNET net, const char* h, size_t* size, int* code)
+{
+    char url[200];
+    snprintf(url, sizeof url, "https://archive.org/download/dry23r%.1s/dry%.2s.zip/%.2s%%2F%.2s%%2F%s", h, h, h, h + 2, h);
+    return lbp_http_get(net, url, size, code);
+}
+#else
 static uint8_t* ask(HINTERNET net, const char* h, size_t* size, int* code)
 {
     wchar_t path[200];
@@ -155,6 +171,7 @@ static uint8_t* ask(HINTERNET net, const char* h, size_t* size, int* code)
     if (c) WinHttpCloseHandle(c);
     return b;
 }
+#endif
 
 /* levels/files/<name>: there already, or asked for; only kept if it is what its name says */
 static uint8_t* file_of(HINTERNET net, const char* h, size_t* size, int* code)
@@ -237,19 +254,30 @@ static int collect(HINTERNET net, const char* root, char (*names)[41], wchar_t* 
     return n;
 }
 
+#ifdef LBP_PS5
+static void* getting(void* arg)
+#else
 static DWORD WINAPI getting(LPVOID arg)
+#endif
 {
     char* root = (char*)arg;
     char (*names)[41] = malloc(MAX_FILES * sizeof *names);
     int n = 0, missing = 0;
     CreateDirectoryA("levels", NULL);
     CreateDirectoryA("levels\\files", NULL);
+#ifdef LBP_PS5
+    HINTERNET net = lbp_http_open();
+    if (net && names) n = collect(net, root, names, s_say, &missing);
+    else wcscpy(s_say, L"The PS5 didn't allow the download.");
+    lbp_http_close(net);
+#else
     HINTERNET net = WinHttpOpen(L"LevelList/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, NULL, NULL, 0);
     if (net && names) {
         WinHttpSetTimeouts(net, 15000, 15000, 30000, 60000);
         n = collect(net, root, names, s_say, &missing);
     } else wcscpy(s_say, L"Windows didn't allow the download.");
     if (net) WinHttpCloseHandle(net);
+#endif
     if (n) {
         strcpy(s_ready, root);
         if (missing) swprintf(s_say, 160, L"Ready, though %d of its pictures or objects are lost. A again restarts into it.", missing);
@@ -267,9 +295,15 @@ void lbp_level_get(const lbp_level* lv)
     s_ready[0] = 0;
     wcscpy(s_say, L"Asking archive.org for the level.");
     InterlockedExchange(&s_state, LBP_LV_GETTING);
+#ifdef LBP_PS5
+    pthread_t t;
+    if (pthread_create(&t, NULL, getting, _strdup(lv->root)) == 0) pthread_detach(t);
+    else InterlockedExchange(&s_state, LBP_LV_FAILED);
+#else
     HANDLE t = CreateThread(NULL, 0, getting, _strdup(lv->root), 0, NULL);
     if (t) CloseHandle(t);
     else InterlockedExchange(&s_state, LBP_LV_FAILED);
+#endif
 }
 int lbp_level_state(wchar_t* say, int n) { if (say) { wcsncpy(say, s_say, (size_t)n - 1); say[n - 1] = 0; } return (int)s_state; }
 int lbp_level_is_ready(const lbp_level* lv) { return lv && s_state == LBP_LV_READY && !strcmp(s_ready, lv->root); }
@@ -314,6 +348,16 @@ const char* lbp_level_last(void)
     return root;
 }
 
+#ifdef LBP_PS5
+static void junction(const char* link_path, const char* to)
+{
+    char a[MAX_PATH], b[MAX_PATH], full[MAX_PATH];
+    if (there(link_path) || !GetFullPathNameA(to, sizeof full, full, NULL)) return;
+    lbp_slashes(a, sizeof a, link_path);
+    lbp_slashes(b, sizeof b, full);
+    if (symlink(b, a)) lbp_logf("levels: couldn't link %s to %s (%d)", a, b, errno);
+}
+#else
 static void junction(const char* link, const char* to)
 {
     char cmd[2400], full[1024];
@@ -326,6 +370,7 @@ static void junction(const char* link, const char* to)
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
 }
+#endif
 
 /* a folder and what is in it. link: sounds, which nothing writes to, are the same file twice */
 static void mirror(const char* from, const char* to, int link)

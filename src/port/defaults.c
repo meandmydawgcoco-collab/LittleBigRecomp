@@ -99,9 +99,14 @@ static void lbp_defaults(void)
 
 #ifdef _WIN32
 /* Among the C runtime's own start-up calls, which all come before C++'s. */
+void lbp_job_wait_at_start(void);
+
 static int at_start(void)
 {
     lbp_defaults();
+#ifdef LBP_V130
+    lbp_job_wait_at_start();     /* job_wait.cpp: off unless LBP_JOB_WAIT=1 */
+#endif
     /* The display's own pixels: otherwise Windows stretches a smaller window on
      * a display scaled to 150%, and 1080p goes through 720p on its way out. */
     BOOL (WINAPI *aware)(HANDLE) = (BOOL (WINAPI*)(HANDLE))(void*)

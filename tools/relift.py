@@ -19,7 +19,7 @@ EBOOT = Path("game/EBOOT.elf")
 
 # .text ends where the .lib.stub import trampolines end (0x83D1C4 + 307*0x20);
 # everything above in the R-X segment is .rodata.
-CODE_END = "0x83F824"
+CODE_END = "0x74B21C"
 
 
 def tool(name, *args):
@@ -96,9 +96,9 @@ def lift_ppu():
          "-o", "src/recomp")
     tool("gen_hle_nids.py", "--all", "--out", "src/gen/ppu_hle_nids.cpp")
     subprocess.run([sys.executable, "tools/add_fn_trace.py", "src/recomp"], check=True)
-    hook_frames()
-    hook_cheats()
     subprocess.run([sys.executable, "tools/ppu_fast.py", "src/recomp"], check=True)
+    hook_frames_130()
+    hook_cheats_130()
 
 
 def patch_lifted(anchor, text, after=True, until=None):
@@ -134,6 +134,29 @@ def hook_frames():
     # func_00458048, which every picture shown goes through: the opening film has a loop of its own
     patch_lifted("\nvoid func_00458048(ppu_context* ctx) { PPU_FN_ENTER(ctx, 0x00458048u);\n",
                  "        lbp_before_flip();\n")
+
+
+def hook_frames_130():
+    """1.30: the wait at a frame's end, src/port/frame_step.c. func_0037A86C waits
+    for the frame's flip (GetFlipStatus, then ResetFlipStatus); the next frame
+    starts on the beat after it."""
+    patch_lifted("ctx->lr = 0x0037A8C8; func_0074849C(ctx); DRAIN_TRAMPOLINE(ctx);\n",
+                 "        LBP_HOOK_FRAME_END_130();\n")
+
+
+def hook_cheats_130():
+    """1.30: the menu's cheats, src/port/cheats.cpp (LBP_V130)"""
+    def entry(fn, text):
+        patch_lifted(f"\nvoid func_{fn}(ppu_context* ctx) {{ PPU_FN_ENTER(ctx, 0x{fn}u);\n", text)
+    entry("00072720", "        lbp_creature(ctx);\n")              # a character, each frame
+    entry("000679C4", "        if (lbp_refuse_state(ctx)) return;\n")   # a character's state changes
+    entry("0064CF94", "        lbp_limits(ctx);\n")           # the level limits are read or written: r4
+    entry("001704A8", "        lbp_camera(ctx);\n")           # the view is set: vr2 from, vr3 to
+    entry("0016FD34", "        lbp_lookat(ctx);\n")           # a look-at matrix into r3 from vr2 to vr3
+    # func_0006BB6C reads a checkpoint's lives; none left (0) is the game's own "unlimited"
+    patch_lifted("ctx->lr = 0x0006BBF0; func_00085DD4(ctx); DRAIN_TRAMPOLINE(ctx);\n",
+                 "        lbp_lives_130(ctx);\n",
+                 until="        ctx->gpr[0] = ctx->gpr[9] + (int64_t)(-1);")
 
 
 def hook_cheats():
@@ -194,7 +217,7 @@ def lift_spu():
           "".join(calls) + "    spu_begin_image(0);\n}\n")
 
     # ---- WWS job-manager SPURS policy module: a raw blob, resident at LS 0xA00
-    pm = guest_bytes(0x8C1D00, 11520)
+    pm = guest_bytes(0x848700, 11520)
     Path("analysis/pm_wws.bin").write_bytes(pm)
     tool("find_spu_functions.py", "analysis/pm_wws.bin", "--raw", "--base", "0xA00",
          "--out", "analysis/pm_wws_funcs.json")
@@ -234,7 +257,7 @@ __attribute__((constructor)) static void lbp_pm_register(void)
     # scanner misses them). Loaded at LS 0 and entered there. ----------------
     #   0x91D380, 175744 bytes: the voice-chat codec job (cellSpursJobMain2).
     externs, calls = [], []
-    for image, (address, count) in enumerate([(0x91D380, 175744)], 300):
+    for image, (address, count) in enumerate([(0x7BD900, 190752)], 300):
         name = f"job_{address:X}"
         data = guest_bytes(address, count)
         Path(f"analysis/{name}.bin").write_bytes(data)
@@ -269,6 +292,11 @@ def main():
             print(problem)
             raise SystemExit(3)
         return print(f"{EBOOT}: the disc's v02.00 code, good")
+    # the 1.30 update's code has its hooks in other places: "ppu" first, then these two
+    if what == ["hooks130"]:
+        return hook_frames_130()
+    if what == ["cheats130"]:
+        return hook_cheats_130()
     if set(what) - {"ppu", "spu"}:
         raise SystemExit(__doc__)
     if not EBOOT.is_file():

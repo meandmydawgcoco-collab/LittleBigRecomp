@@ -6,14 +6,18 @@
 #include "settings.h"
 #include "trophies.h"
 #include "ps3emu/host_options.h"
+#if defined(_WIN32) || defined(LBP_PS5)
 #ifdef _WIN32
 #include <windows.h>
+#include <xinput.h>
+#else
+#include "../../ps5/menu_ps5.h"   /* the PS5: drawn over the game, read from the DualSense */
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
-#include <xinput.h>
 #include "saves.h"
 #include "community.h"
 #include "unlock.h"
@@ -68,10 +72,14 @@ static void act_version(void)
 #else
     const char* other = "1.30";
 #endif
+#ifdef LBP_PS5
+    swprintf(s_note, 160, L"On the PS5 each version is an app of its own: start LittleBigPlanet PC (%s) from the home screen.", other);
+#else
     FILE* f = fopen("..\\version.txt", "wb");
     if (f) { fputs(other, f); fclose(f); }
     swprintf(s_note, 160, f ? L"Version %hs starts the next time you open the game. Each keeps its own save."
                             : L"Couldn't write version.txt next to the game.", other);
+#endif
 }
 static void act_quit(void)
 {
@@ -80,7 +88,11 @@ static void act_quit(void)
         wcscpy(s_note, L"Anything since the last save is lost. Press again to quit.");
         return;
     }
+#ifdef LBP_PS5
+    lbp_ps5_quit();
+#else
     PostMessageA((HWND)rsx_vulkan_window_handle(), WM_CLOSE, 0, 0);
+#endif
 }
 
 #define TOGGLE(n, id, h)        { ROW_TOGGLE, n, id, 0, NULL, NULL, 0, NULL, h }
@@ -94,10 +106,16 @@ static const wchar_t* const k_size_names[] = { L"960 x 540", L"1280 x 720 (PS3)"
 static const int k_filter[] = { 0, 4, 16 };
 static const wchar_t* const k_filter_names[] = { L"PS3", L"Sharp", L"Sharpest" };
 static const row k_display[] = {
+#ifndef LBP_PS5
     TOGGLE(L"Full screen", LBP_FULLSCREEN, L"Off plays in a window. F11 does the same."),
+#endif
     CHOICE(L"Frame rate limit", LBP_FPS_LIMIT, k_fps, k_fps_name,
            L"30 is the right speed. The game moves once per frame, so more frames play it faster."),
     TOGGLE(L"V-Sync", LBP_VSYNC, L"Stops pictures from tearing. Off answers the controller a little sooner."),
+#ifdef LBP_V130
+    TOGGLE(L"Lighter score bubbles", LBP_NO_BUBBLE_FX, L"No sparkle when you collect a score bubble, for more speed in busy levels. Off is the game's own look."),
+    TOGGLE(L"No blur", LBP_NO_BLUR, L"Takes out motion blur and the soft background (depth of field), for a little more speed. Off is the game's own look."),
+#endif
     CHOICE(L"Resolution", LBP_RESOLUTION, k_size, k_size_names, L"How finely the game is drawn. Lower is faster and saves battery."),
     CHOICE(L"Distant textures", LBP_TEXTURES, k_filter, k_filter_names, L"Keeps surfaces seen at an angle sharp."),
     CHOICE(L"Picture shape", LBP_STRETCH, k_012, k_shape, L"Filling a screen that isn't 16:9 stretches the picture."),
@@ -124,7 +142,9 @@ static const row k_controls[] = {
     SLIDER(L"Right stick dead zone", LBP_DEADZONE_R, 5, L"How far the stick moves before the game notices."),
     SLIDER(L"Stick sensitivity", LBP_STICK_SPEED, 10, L"Above 100% reaches full speed sooner."),
     SLIDER(L"Vibration", LBP_RUMBLE, 10, L"0% turns it off."),
+#ifndef LBP_PS5   /* the pad's motion isn't read there yet */
     SLIDER(L"Tilt to move the head", LBP_TILT, 10, L"DualSense: how far the head follows the pad. 100% is like a PS3, 200% is twice that, 0% turns it off."),
+#endif
 };
 static const row k_cheats[] = {
     SLIDER(L"Game speed", LBP_GAME_SPEED, 25, L"Slow motion or fast forward."),
@@ -134,7 +154,7 @@ static const row k_cheats[] = {
     SLIDER(L"Walking speed", LBP_WALK_SPEED, 25, L"How fast your character runs."),
     TOGGLE(L"Hold jump to fly", LBP_FLY, L"Rise for as long as you hold jump."),
     TOGGLE(L"Free camera", LBP_FREE_CAMERA, L"The right stick moves the view, L2 and R2 zoom out and in. Off puts it back on your character."),
-#ifdef LBP_V130
+#if defined(LBP_V130) && !defined(LBP_PS5)   /* runs the PC's Java tool: done on the PC, the save then brought over */
     TOGGLE(L"Unlock all items", LBP_UNLOCK_ALL, L"Every material, object, sticker, decoration and background in your Popit, story progress untouched. Turning it off takes back only what it added. Happens the next time the game starts."),
 #endif
     TOGGLE(L"Bigger thermometer", LBP_UNLIMITED_THERMO, L"Create mode: four times the things, shapes, stickers and switches before the thermometer fills. Memory limits stay, so the warning still comes when a level really is too big."),
@@ -147,16 +167,22 @@ static const row k_cheats[] = {
 static const row k_game[] = {
     TOGGLE(L"Skip the opening films", LBP_SKIP_FILMS, L"Goes straight to the game from the next start."),
     TOGGLE(L"Show trophies as you win them", LBP_TROPHY_POPUP, L"A note in the corner for a few seconds. The Trophies page lists them all."),
+#ifndef LBP_PS5
     TOGGLE(L"Pause while this menu is open", LBP_PAUSE_IN_MENU, L"The game waits until you close the menu, so nothing happens to you meanwhile."),
     TOGGLE(L"Pause in the background", LBP_PAUSE_UNFOCUSED, L"The game waits while another window is in front."),
     TOGGLE(L"Mute in the background", LBP_MUTE_UNFOCUSED, L"No sound while another window is in front."),
+#endif
     ACTION(L"Switch game version", act_version,
 #ifdef LBP_V130
            L"Playing 1.30 (the last update). Choose this for the original 1.01 next time."),
 #else
            L"Playing 1.01 (as on the disc). Choose this for the 1.30 update next time: newer community levels."),
 #endif
+#ifdef LBP_PS5
+    ACTION(L"Back up the save now", act_backup, L"Keeps a copy of your progress on this PS5."),
+#else
     ACTION(L"Back up the save now", act_backup, L"Keeps a copy of your progress on this PC."),
+#endif
     ACTION(L"Bring back the newest backup", act_restore, L"Happens at the next start. The save it replaces is kept too."),
     ACTION(L"Reset every setting", act_defaults, L"Your save isn't touched."),
     ACTION(L"Back to the story", act_story, L"After a community level. The game restarts with your own save."),
@@ -185,6 +211,7 @@ static volatile LONG s_redraw;   /* a click changed something */
 static int s_tab, s_at[8], s_top[8];
 static char s_search[40];
 static int rows_here(void);
+#ifndef LBP_PS5
 static HWND s_hwnd;
 
 int lbp_menu_open(void) { return s_open != 0; }
@@ -200,6 +227,7 @@ int lbp_game_has_focus(void)
     HWND game = (HWND)rsx_vulkan_window_handle();
     return game && GetForegroundWindow() == game;
 }
+#endif
 
 static int choice_index(const row* r)
 {
@@ -321,6 +349,20 @@ static const ink PAPER = { 0.105f, 0.090f, 0.082f, 0.94f }, CARD = { 0.190f, 0.1
                  ACCENT = { 0.965f, 0.545f, 0.150f, 1.0f }, DARK = { 0.105f, 0.090f, 0.082f, 1.0f },
                  TRACK = { 0.330f, 0.285f, 0.250f, 1.0f }, FAINT = { 0.105f, 0.090f, 0.082f, 0.35f };
 
+#ifdef LBP_PS5
+typedef struct { uint32_t* px; int w, h; } surface;
+static surface s_canvas;
+static float s_scale;
+
+static int resize(surface* c, int w, int h)
+{
+    if (c->px && c->w == w && c->h == h) return 1;
+    free(c->px);
+    c->px = (uint32_t*)calloc((size_t)w * (size_t)h, 4);
+    c->w = w; c->h = h;
+    return c->px != NULL;
+}
+#else
 typedef struct { HDC dc; HBITMAP bmp; uint32_t* px; int w, h; } surface;
 static surface s_canvas, s_glyphs;
 static float s_scale;
@@ -339,6 +381,8 @@ static int resize(surface* c, int w, int h)
     SelectObject(c->dc, c->bmp);
     return 1;
 }
+
+#endif
 
 static void blend(int x, int y, ink c, float cover)
 {
@@ -367,6 +411,9 @@ static void box(float x, float y, float w, float h, float round, ink c)
         }
 }
 
+#ifdef LBP_PS5
+#include "../../ps5/menu_ps5_draw.inc"
+#else
 static HFONT font(float size, int bold)
 {
     static struct { int px, bold; HFONT f; } cache[16];
@@ -463,6 +510,7 @@ static float glyph(float x, float y, const char* name)
     text(x + wide / 2, y, 15, 1, 1, WHITE, w);
     return wide;
 }
+#endif
 
 static volatile LONG s_kb;   /* 1: the keyboard or mouse was used last, so the hints show keys */
 #define PANEL_W 820.0f
@@ -511,6 +559,7 @@ static void draw_row(const row* r, float x, float y, float w, int on)
     }
 }
 
+#ifndef LBP_PS5
 /* as much of s as fits */
 static void fit(float x, float y, float size, int bold, int align, ink c, const char* utf8, float wide)
 {
@@ -526,6 +575,7 @@ static void fit(float x, float y, float size, int bold, int align, ink c, const 
     if (cut < len) { if (cut > 1) cut--; s[cut] = L'\x2026'; s[cut + 1] = 0; }
     text(x, y, size, bold, align, c, s);
 }
+#endif
 
 static void draw_levels(float px, float py)
 {
@@ -675,6 +725,7 @@ static void dump_canvas(void)
     fclose(f);
 }
 
+#ifndef LBP_PS5
 static void put(int x, int y)
 {
     POINT at = { x, y }, from = { 0, 0 };
@@ -682,9 +733,14 @@ static void put(int x, int y)
     BLENDFUNCTION bf = { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
     UpdateLayeredWindow(s_hwnd, NULL, &at, &size, s_canvas.dc, &from, 0, &bf, ULW_ALPHA);
 }
+#endif
 
 /* ---- input -------------------------------------------------------------- */
 
+#ifdef LBP_PS5
+enum { K_UP = 1, K_DOWN = 2, K_LEFT = 4, K_RIGHT = 8, K_OK = 16, K_BACK = 32, K_PREV = 64, K_NEXT = 128,
+       K_RESET = 256, K_MENU = 512, K_FIND = 1024 };
+#else
 static void click(int mx, int my)
 {
     const float x = (float)mx / s_scale - panel_x(), y = (float)my / s_scale;
@@ -796,6 +852,7 @@ static int pad_keys(get_state get)
     before = now;
     return out;
 }
+#endif
 
 static int act_on(int k)
 {
@@ -862,6 +919,9 @@ static int script_keys(ULONGLONG start)
 
 /* ---- the thread --------------------------------------------------------- */
 
+#ifdef LBP_PS5
+#include "../../ps5/menu_ps5_run.inc"
+#else
 static void apply(void)
 {
     static int said = -1;
@@ -989,6 +1049,7 @@ __attribute__((constructor)) static void lbp_menu_start(void)
     if (!lbp_level_playing()) lbp_save_at_start();
     CreateThread(NULL, 0, menu_thread, NULL, 0, NULL);
 }
+#endif
 #else
 int lbp_menu_open(void) { return 0; }
 int lbp_game_has_focus(void) { return 1; }

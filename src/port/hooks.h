@@ -2,6 +2,7 @@
 #ifndef LBP_HOOKS_H
 #define LBP_HOOKS_H
 #include <string.h>
+#include "settings.h"
 extern "C" float lbp_frame_step(float chosen);
 extern "C" void lbp_frame_end(float step);
 extern "C" void lbp_before_flip(void);

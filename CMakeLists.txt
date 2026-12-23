@@ -159,6 +159,11 @@ if(SPU_SOURCES)
         COMPILE_OPTIONS "-w;-O2")
 endif()
 
+option(LBP_V130 "The lifted code is the 1.30 update's, not the disc's" OFF)
+if(LBP_V130)
+    target_compile_definitions(LittleBigRecomp PRIVATE LBP_V130=1)
+endif()
+
 # What a player double-clicks: next to build/, without any of the game's code.
 if(WIN32)
     enable_language(RC)
