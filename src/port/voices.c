@@ -6,9 +6,11 @@
  * place, if the disc has it.
  *
  * A film (Bink) holds a sound track for each language, numbered as the console
- * numbers them, and the game plays the one with the console's number. The file
- * is left alone: as its header is read, the numbers of that track and the one
- * picked change places. */
+ * numbers them. The game looks for its own language's number, then for
+ * English's; and its own language is English on a console set to one the disc
+ * has no text for (Japanese, Korean, Chinese, Russian). So the track picked gets
+ * English's number, and the two the game could find instead get numbers nobody
+ * asks for. The file is left alone: only its header, as it is read, changes. */
 #include "settings.h"
 #include "ps3emu/host_options.h"
 #include <stdint.h>
@@ -63,19 +65,20 @@ static void film_read(const char* path, uint64_t pos, void* bytes, size_t n)
     const uint32_t count = got >= 44 && !memcmp(h, "BIK", 3) ? le32(h + 40) : 0;
     if (!count || count > TRACKS || got < 44 + 12 * count) return;
     const uint32_t own = (uint32_t)ps3_system_language(), want = k_voice[which].track;
-    size_t a = 0, b = 0;
+    enum { ENGLISH = 1, NOBODYS = 0x100 };
+    const uint8_t* numbers = h + 44 + 8 * count;
+    int there = 0;
+    for (uint32_t i = 0; i < count; i++) there |= le32(numbers + 4 * i) == want;
+    if (!there) return;                                 /* the one-track films */
     for (uint32_t i = 0; i < count; i++) {
-        const size_t at = 44 + 8 * count + 4 * i;
-        if (le32(h + at) == own) a = at;
-        if (le32(h + at) == want) b = at;
+        const uint32_t is = le32(numbers + 4 * i);
+        if (is != want && is != own && is != ENGLISH) continue;
+        const uint32_t now = is == want ? ENGLISH : NOBODYS + is;
+        for (size_t k = 0; k < 4; k++) {
+            const size_t at = 44 + 8 * count + 4 * i + k;
+            if (at >= pos && at - pos < n) ((uint8_t*)bytes)[at - pos] = (uint8_t)(now >> 8 * k);
+        }
     }
-    if (!a || !b || a == b) return;
-    for (size_t i = 0; i < 4; i++) {
-        const uint8_t t = h[a + i]; h[a + i] = h[b + i]; h[b + i] = t;
-    }
-    for (size_t at = a, k = 0; k < 2; at = b, k++)
-        for (size_t i = at; i < at + 4; i++)
-            if (i >= pos && i - pos < n) ((uint8_t*)bytes)[i - pos] = h[i];
 }
 
 void lbp_voices_install(void)
