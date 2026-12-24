@@ -12,7 +12,7 @@ Prizes and scores from community levels therefore don't come back with you.
 
 ## The list
 
-**One click:** double-click **`Get Community Levels.bat`**, beside `Play LittleBigPlanet.exe`. It takes about
+**One click:** double-click **`Get Community Levels.exe`**, beside `Play LittleBigPlanet.exe`. It takes about
 15 to 30 minutes, once, and if it's stopped it goes on where it stopped the next time. The builder offers to run
 it at the end of the build, too. Then press F1 (View + Menu) in the game and go to Levels.
 

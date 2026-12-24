@@ -1,5 +1,5 @@
 # One click: gets the list of community levels for the menu's Levels page (F1, or View + Menu).
-# Started by "Get Community Levels.bat", which the builder puts beside "Play LittleBigPlanet.exe".
+# Started by "Get Community Levels", which the builder puts beside "Play LittleBigPlanet.exe".
 #
 # The list is made from the copy of the LittleBigPlanet level server that archive.org keeps: it reads
 # through its 2.65 GB database over the net, keeps what it needs and writes levels\list.tsv (about 8 MB,
@@ -50,9 +50,9 @@ if (-not $game -and -not $Yes) {
     $a = Read-Host 'Where is LittleBigPlanet installed (the folder with "Play LittleBigPlanet.exe")?'
     $game = Game-Folder $a.Trim().Trim('"')
 }
-if (-not $game) { Fail 'LittleBigPlanet wasn''t found. Build it first with "Build LittleBigPlanet.bat".' }
+if (-not $game) { Fail 'LittleBigPlanet wasn''t found. Build it first with "Build LittleBigPlanet".' }
 $py = Find-Python
-if (-not $py) { Fail 'Python 3.10 or newer is needed. "Build LittleBigPlanet.bat" installs it.' }
+if (-not $py) { Fail 'Python 3.10 or newer is needed. "Build LittleBigPlanet" installs it.' }
 function Invoke-Python { & (Get-Command $py[0] -CommandType Application | Select-Object -First 1).Source $py[1..9] @args }
 
 $levels = Join-Path $game 'levels'

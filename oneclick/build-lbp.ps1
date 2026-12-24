@@ -1,5 +1,5 @@
 # One click: builds LittleBigPlanet for Windows from YOUR OWN game, then puts "Play LittleBigPlanet"
-# on the desktop. Started by "Build LittleBigPlanet.bat".
+# on the desktop. Started by "Build LittleBigPlanet.exe" (or .bat, in the source).
 #
 # BRING YOUR OWN GAME: nothing from the game is downloaded. It asks for your own disc (an .iso, or a
 # folder with PS3_GAME in it) and your own decrypted EBOOT.elf. It never decrypts anything.
@@ -11,7 +11,7 @@ param(
     [string]$Firmware = '',
     [string]$Disc = '',
     [string]$Eboot = '',
-    [string]$Ref = 'v0.1.20-beta',
+    [string]$Ref = 'v0.1.21-beta',
     [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
@@ -169,7 +169,7 @@ if (-not $Yes) {
     if (-not (Test-Path (Join-Path $Src 'levels\list.tsv'))) {
         Write-Host ''
         Write-Host 'The menu''s Levels page can download and play levels other players made. It needs a list of them first.'
-        $getLevels = Ask 'Get that list at the end? It adds 15 to 30 minutes (or later: run "Get Community Levels.bat")'
+        $getLevels = Ask 'Get that list at the end? It adds 15 to 30 minutes (or later: run "Get Community Levels")'
     }
     Write-Host ''
     Say 'That''s everything. If a tool is missing it asks once more, then you can leave it alone.'
@@ -354,7 +354,12 @@ $desk = [Environment]::GetFolderPath('Desktop')
 $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $desk 'Play LittleBigPlanet.lnk'))
 $lnk.TargetPath = $play; $lnk.WorkingDirectory = $Root; $lnk.Save()
 # the community levels' one click, beside the Play button (the menu's Levels page points at it)
-foreach ($f in 'Get Community Levels.bat', 'get-levels.ps1') { Copy-Item (Join-Path $Src "oneclick\$f") (Join-Path $Root $f) -Force }
+Copy-Item (Join-Path $Src 'oneclick\get-levels.ps1') (Join-Path $Root 'get-levels.ps1') -Force
+$lv = Join-Path $PSScriptRoot 'Get Community Levels.exe'   # in the download; the source has a .bat instead
+if (Test-Path $lv) {
+    if ($PSScriptRoot -ne $Root) { Copy-Item $lv $Root -Force }
+    Remove-Item (Join-Path $Root 'Get Community Levels.bat') -ErrorAction SilentlyContinue
+} else { Copy-Item (Join-Path $Src 'oneclick\Get Community Levels.bat') $Root -Force }
 
 # the launcher finds the PS3 firmware in dev_flash next to it, or in an RPCS3 folder in one of these places
 $fw = $env:PS3_DEV_FLASH
@@ -381,6 +386,6 @@ if (-not (Test-Path (Join-Path $Src 'levels\list.tsv'))) {
     if ($null -eq $getLevels) { $getLevels = [bool]$Yes }
     if ($getLevels) {
         & (Join-Path $Root 'get-levels.ps1') -Root $Root -Yes
-    } else { Write-Host "Later: run `"Get Community Levels.bat`" in $Root" }
+    } else { Write-Host "Later: run `"Get Community Levels`" in $Root" }
 }
 if (-not $Yes) { Read-Host 'Press Enter to close' | Out-Null }

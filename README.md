@@ -25,7 +25,7 @@ No game code, assets, keys or game-derived output are in this repository.
 
 Download **`LittleBigPlanet-OneClick-Windows.zip`** from the
 [latest release](https://github.com/meandmydawgcoco-collab/LittleBigRecomp/releases/latest), unzip it
-and double-click **`Build LittleBigPlanet.bat`**. **Have these three ready**, they are your own and nothing here
+and double-click **`Build LittleBigPlanet.exe`**. **Have these three ready**, they are your own and nothing here
 downloads or decrypts them:
 
 - your **LittleBigPlanet disc**, the European one (BCES00141): an `.iso`, or a folder with `PS3_GAME` in it,
@@ -56,7 +56,7 @@ interpreter.
 
 **Windows:** runs from the Pod through the story map into levels, at the console's speed, with
 a settings menu. Its Levels page downloads and plays community levels from 2008, one at a time: run
-**Get Community Levels.bat** once (beside Play LittleBigPlanet) to get their list ([docs/LEVELS.md](docs/LEVELS.md)). First Steps has been played from start to scoreboard, its prizes and the next
+**Get Community Levels.exe** once (beside Play LittleBigPlanet) to get their list ([docs/LEVELS.md](docs/LEVELS.md)). First Steps has been played from start to scoreboard, its prizes and the next
 level's unlocking saved and loaded again; Get a Grip and The Meerkat Kingdom load and play. Most
 later levels, create mode, online play and a second player are untested. What works, what
 doesn't, how it was made and what was learned: **[docs/WINDOWS.md](docs/WINDOWS.md)**.
