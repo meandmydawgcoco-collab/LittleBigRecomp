@@ -11,7 +11,7 @@ param(
     [string]$Firmware = '',
     [string]$Disc = '',
     [string]$Eboot = '',
-    [string]$Ref = 'v0.1.23-beta',
+    [string]$Ref = 'v0.1.24-beta',
     [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
@@ -60,10 +60,40 @@ if (-not $PSBoundParameters.ContainsKey('Root') -and -not $Yes) {
     $a = Read-Host "Where should it go? Press Enter for $Root, or type a folder (for example D:\Games\LittleBigPlanet)"
     if ($a.Trim()) { $Root = $a.Trim().Trim('"') }
 }
+# The build tools can't handle a space in a folder's name, and RecompLauncher's own folder has one ("Recomp Games").
+# The game still goes in the folder asked for; it's only reached through a link without a space, at the top of that drive.
+function Get-LinkTarget([string]$d) {
+    $i = Get-Item -LiteralPath $d -Force -ErrorAction SilentlyContinue
+    if ($i -and $i.LinkType -eq 'Junction') { return ([string]@($i.Target)[0]).TrimEnd('\') }
+    return $null
+}
+function Get-RootWithoutSpace([string]$real) {
+    if ($real -notmatch '^[A-Za-z]:\\') { return $null }
+    New-Item -ItemType Directory -Force -Path $real | Out-Null
+    foreach ($n in '', '-2', '-3', '-4', '-5') {
+        $link = $real.Substring(0, 3) + 'LittleBigPlanet-PC' + $n
+        if ((Get-LinkTarget $link) -eq $real) { return $link }          # from last time
+        if (Get-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue) { continue }   # something else has that name
+        cmd /d /c "mklink /J `"$link`" `"$real`"" 2>$null | Out-Null
+        $global:LASTEXITCODE = 0
+        if ((Get-LinkTarget $link) -eq $real) { return $link }
+        return $null                                                    # not a drive that can have links
+    }
+    return $null
+}
+$RealRoot = $Root
+if ($Root -match ' ') {
+    $RealRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Root).TrimEnd('\')
+    $Root = Get-RootWithoutSpace $RealRoot
+    if (-not $Root) {
+        Fail ("the folder '$RealRoot' has a space in its name, which the build tools can't handle, and a link without one " +
+              "couldn't be made on that drive. Start this again and pick a folder without a space, for example C:\LittleBigPlanet-PC.")
+    }
+}
 $Src = Join-Path $Root 'LittleBigRecomp'
-Write-Host "It goes in $Root. The first build takes about 10 minutes, plus any downloads."
+Write-Host "It goes in $RealRoot. The first build takes about 10 minutes, plus any downloads."
+if ($Root -ne $RealRoot) { Write-Host "(That name has a space in it, which the build tools can't handle, so they use the link ${Root}: leave it there.)" }
 Write-Host ''
-if ($Root -match ' ') { Fail "the folder '$Root' has a space in it, which the build tools can't handle. Pick one without." }
 
 # ---- 0. your own files, asked for and checked before anything long starts --------------------------
 # Each question comes back after a wrong answer, and says what was wrong. What an earlier run got is kept.
@@ -357,7 +387,7 @@ $lnk.TargetPath = $play; $lnk.WorkingDirectory = $Root; $lnk.Save()
 Copy-Item (Join-Path $Src 'oneclick\get-levels.ps1') (Join-Path $Root 'get-levels.ps1') -Force
 $lv = Join-Path $PSScriptRoot 'Get Community Levels.exe'   # in the download; the source has a .bat instead
 if (Test-Path $lv) {
-    if ($PSScriptRoot -ne $Root) { Copy-Item $lv $Root -Force }
+    if ($PSScriptRoot -ne $Root -and $PSScriptRoot -ne $RealRoot) { Copy-Item $lv $Root -Force }
     Remove-Item (Join-Path $Root 'Get Community Levels.bat') -ErrorAction SilentlyContinue
 } else { Copy-Item (Join-Path $Src 'oneclick\Get Community Levels.bat') $Root -Force }
 
@@ -386,6 +416,6 @@ if (-not (Test-Path (Join-Path $Src 'levels\list.tsv'))) {
     if ($null -eq $getLevels) { $getLevels = [bool]$Yes }
     if ($getLevels) {
         & (Join-Path $Root 'get-levels.ps1') -Root $Root -Yes
-    } else { Write-Host "Later: run `"Get Community Levels`" in $Root" }
+    } else { Write-Host "Later: run `"Get Community Levels`" in $RealRoot" }
 }
 if (-not $Yes) { Read-Host 'Press Enter to close' | Out-Null }
