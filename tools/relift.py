@@ -98,6 +98,7 @@ def lift_ppu():
     subprocess.run([sys.executable, "tools/add_fn_trace.py", "src/recomp"], check=True)
     hook_frames()
     hook_cheats()
+    hook_jobs()
     subprocess.run([sys.executable, "tools/ppu_fast.py", "src/recomp"], check=True)
 
 
@@ -134,6 +135,15 @@ def hook_frames():
     # func_00458048, which every picture shown goes through: the opening film has a loop of its own
     patch_lifted("\nvoid func_00458048(ppu_context* ctx) { PPU_FN_ENTER(ctx, 0x00458048u);\n",
                  "        lbp_before_flip();\n")
+
+
+def hook_jobs():
+    """work the game hands to the SPUs or the RSX and doesn't wait for"""
+    # a step of the smoke waits for the one before it: src/port/smoke.cpp
+    patch_lifted("\nvoid func_00463CE8(ppu_context* ctx) { PPU_FN_ENTER(ctx, 0x00463CE8u);\n", "        lbp_smoke_wait(ctx);\n")
+    # func_00251FF8 copies the sticker sheet's table with a transfer and rewrites it for the next frame at once
+    patch_lifted("ctx->lr = 0x0025213C; func_0061A858(ctx); DRAIN_TRAMPOLINE(ctx);\n",
+                 "        cellGcm_keep_transfer_source(vm_read32((uint32_t)ctx->gpr[30]));\n")
 
 
 def hook_cheats():
@@ -260,6 +270,8 @@ __attribute__((constructor)) static void lbp_pm_register(void)
 def main():
     os.chdir(ROOT)
     what = sys.argv[1:] or ["ppu", "spu"]
+    if what == ["jobs"]:
+        return hook_jobs()
     if what == ["cheats"]:
         return hook_cheats()
     if what == ["check"]:

@@ -60,6 +60,8 @@ static void lbp_defaults(void)
     /* Objects read the scene's depth while they write theirs: one copy of it per
      * pass looks the same as one per object, at a third of the GPU time. */
     use("PS3RECOMP_ENG_DEPTH_PER_PASS", "1");
+    /* The smoke simulation reads how fast everything moves from two 128x72 targets. */
+    use("PS3RECOMP_ENG_STORE_SMALL", "16384");
     /* A flip is shown when the game asks for it; the host's own clock showing the
      * same picture again only costs time. */
     use("PS3RECOMP_RSX_SINGLE_PRESENT", "1");

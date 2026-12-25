@@ -16,6 +16,8 @@ extern "C" void lbp_lives_130(ppu_context* ctx);
 extern "C" void lbp_camera(ppu_context* ctx);
 extern "C" void lbp_lookat(ppu_context* ctx);
 extern "C" void lbp_limits(ppu_context* ctx);
+extern "C" void lbp_smoke_wait(ppu_context* ctx);
+extern "C" int  cellGcm_keep_transfer_source(uint32_t context_ea);
 
 static inline float lbp_guest_float(uint32_t a)
 {
