@@ -11,7 +11,7 @@ param(
     [string]$Firmware = '',
     [string]$Disc = '',
     [string]$Eboot = '',
-    [string]$Ref = 'v0.1.24-beta',
+    [string]$Ref = 'v0.1.25-beta',
     [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
@@ -109,12 +109,31 @@ function Get-DiscProblem([string]$d) {
     elseif ((Get-Item -LiteralPath $d).Length -lt 100MB) { return 'that file is far too small to be the disc.' }
     return $null
 }
+function Get-CodeAt([string]$e, [int]$at) {
+    # 8 bytes of a file as hex, or '' when it's too short
+    $b = New-Object byte[] 8
+    $f = [IO.File]::OpenRead((Resolve-Path -LiteralPath $e).ProviderPath)
+    try { [void]$f.Seek($at, 'Begin'); $n = $f.Read($b, 0, 8) } finally { $f.Close() }
+    if ($n -ne 8) { return '' }
+    return (($b | ForEach-Object { $_.ToString('x2') }) -join '')
+}
 function Get-EbootProblem([string]$e) {
     if (-not (Test-Path -LiteralPath $e)) { return 'that file isn''t there.' }
     $h = New-Object byte[] 4
     $f = [IO.File]::OpenRead((Resolve-Path -LiteralPath $e).ProviderPath)
     try { [void]$f.Read($h, 0, 4) } finally { $f.Close() }
-    if ($h[0] -eq 0x7F -and $h[1] -eq 0x45 -and $h[2] -eq 0x4C -and $h[3] -eq 0x46) { return $null }
+    if ($h[0] -eq 0x7F -and $h[1] -eq 0x45 -and $h[2] -eq 0x4C -and $h[3] -eq 0x46) {
+        # which game and version it is: the same two places as in tools\relift.py (DISC_CODE), said here at once
+        # instead of after the disc is extracted
+        $c = (Get-CodeAt $e 0x135654) + ' ' + (Get-CodeAt $e 0x13078)
+        if ($c -eq '83ba00042f9d0000 7c6c42e6485f596d') { return $null }
+        $how = 'In RPCS3: Utilities > Decrypt PS3 Binaries, then pick PS3_GAME\USRDIR\EBOOT.BIN inside your disc''s own folder. The new EBOOT.elf appears next to it.'
+        if ($c -eq '8069002848480401 7c0802a6fbe10088') {
+            return "that one is LittleBigPlanet, but from the 1.30 update (dev_hdd0\game\BCES00141 in RPCS3). It needs the disc's own. $how"
+        }
+        $size = '{0:N0}' -f (Get-Item -LiteralPath $e).Length
+        return "that .elf is from another game, another region's disc or an update ($size bytes; the right one has 9,954,440). It needs the one from the European disc (BCES00141). $how"
+    }
     if ($h[0] -eq 0x53 -and $h[1] -eq 0x43 -and $h[2] -eq 0x45) { return 'that is the EBOOT.BIN as it is on the disc, still encrypted. It needs the decrypted one (.elf).' }
     return 'that file isn''t an .elf.'
 }
