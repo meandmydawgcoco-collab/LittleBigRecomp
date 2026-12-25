@@ -159,6 +159,15 @@ def hook_cheats_130():
                  until="        ctx->gpr[0] = ctx->gpr[9] + (int64_t)(-1);")
 
 
+def hook_jobs():
+    """work the game hands to the SPUs or the RSX and doesn't wait for"""
+    # a step of the smoke waits for the one before it: src/port/smoke.cpp
+    patch_lifted("\nvoid func_00463CE8(ppu_context* ctx) { PPU_FN_ENTER(ctx, 0x00463CE8u);\n", "        lbp_smoke_wait(ctx);\n")
+    # func_00251FF8 copies the sticker sheet's table with a transfer and rewrites it for the next frame at once
+    patch_lifted("ctx->lr = 0x0025213C; func_0061A858(ctx); DRAIN_TRAMPOLINE(ctx);\n",
+                 "        cellGcm_keep_transfer_source(vm_read32((uint32_t)ctx->gpr[30]));\n")
+
+
 def hook_cheats():
     """the menu's cheats: src/port/cheats.cpp"""
     def entry(fn, text):
@@ -283,6 +292,8 @@ __attribute__((constructor)) static void lbp_pm_register(void)
 def main():
     os.chdir(ROOT)
     what = sys.argv[1:] or ["ppu", "spu"]
+    if what == ["jobs"]:
+        return hook_jobs()
     if what == ["cheats"]:
         return hook_cheats()
     if what == ["check"]:
