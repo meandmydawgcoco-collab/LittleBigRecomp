@@ -51,6 +51,9 @@ static void lbp_defaults(void)
     /* LBP runs even single-player as a local network session over loopback
      * sockets; the offline libnet model leaves those calls unanswered. */
     use("PS3_NET_SOCKETS", "1");
+    /* No PlayStation Eye. The runtime's pretend one hands out whole 640x480 frames, and opening the Popit
+     * starts them: 1.30 unpacks each into a smaller buffer, over Sackboy's own mesh right behind it. */
+    use("PS3_CAMERA", "0");
     /* The frame limiter keeps time in float32: counted from the computer's own
      * start, a few days of uptime make it stutter. A console is freshly on. */
     use("PS3_CLOCK_BOOT_S", "30");
