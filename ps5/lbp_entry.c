@@ -74,7 +74,8 @@ static int is_file(const char* path) { struct stat s; return stat(path, &s) == 0
  * setting the player put in /app0/lbp-env.txt (NAME=value lines) wins over these. */
 __attribute__((constructor(100))) static void lbp_ps5_environment(void)
 {
-    (void)chdir(APP);           /* the port's own files (settings.ini, backups, levels) are kept beside the game */
+    const int fd = open(APP "/lbp-ps5-log.txt", O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    if (fd >= 0) close(fd);
     FILE* f = fopen(APP "/lbp-env.txt", "r");
     if (f) {
         char line[512];
@@ -438,8 +439,6 @@ static void widen_cpus(void)
 
 int main(void)
 {
-    int fd = open(APP "/lbp-ps5-log.txt", O_WRONLY | O_CREAT | O_TRUNC, 0666);
-    if (fd >= 0) close(fd);
     lbp_ps5_log("LittleBigPlanet PS5: main reached");
     if (freopen(APP "/lbp-ps5-stdout.txt", "w", stdout)) setvbuf(stdout, NULL, _IOLBF, 0);
     if (freopen(APP "/lbp-ps5-stderr.txt", "w", stderr)) setvbuf(stderr, NULL, _IOLBF, 0);

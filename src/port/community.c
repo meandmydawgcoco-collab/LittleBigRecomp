@@ -21,8 +21,10 @@
 #pragma comment(lib, "bcrypt.lib")
 #else
 #include "../../ps5/community_ps5.h"   /* the PS5: its own files, SHA-1 and HTTPS */
+#include "ps3emu/host_options.h"
 #endif
 #include <stdint.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -349,14 +351,26 @@ const char* lbp_level_last(void)
 }
 
 #ifdef LBP_PS5
-static void junction(const char* link_path, const char* to)
+/* The PS5 ends an app that makes a link, so the runtime asks here where such a file really is */
+static char s_world[MAX_PATH], s_hdd[MAX_PATH];
+static int is_big(const char* name) { return strstr(name, ".fsb") || strstr(name, ".farc") || strstr(name, ".sdat"); }
+static void path_link(char* path, size_t cap)
 {
-    char a[MAX_PATH], b[MAX_PATH], full[MAX_PATH];
-    if (there(link_path) || !GetFullPathNameA(to, sizeof full, full, NULL)) return;
-    lbp_slashes(a, sizeof a, link_path);
-    lbp_slashes(b, sizeof b, full);
-    if (symlink(b, a)) lbp_logf("levels: couldn't link %s to %s (%d)", a, b, errno);
+    static const char* const folders[] = { "PS3_GAME/USRDIR/gamedata", "PS3_GAME/TROPDIR", "cache" };
+    char to[MAX_PATH], rel[MAX_PATH];
+    const size_t w = strlen(s_world);
+    if (!w || strncmp(path, s_world, w) || path[w] != '/') return;
+    snprintf(rel, sizeof rel, "%s", path + w + 1);
+    for (int i = 0; i < 3; i++) {
+        const size_t n = strlen(folders[i]);
+        if (!strncmp(rel, folders[i], n) && (!rel[n] || rel[n] == '/')) { snprintf(path, cap, "%s/%s", s_hdd, rel); return; }
+    }
+    if (!strcmp(rel, "game/BCES00141/USRDIR/data.farc")) { snprintf(path, cap, "%s/PS3_GAME/USRDIR/data.farc", s_world); return; }
+    if (strncmp(rel, "game/", 5) || !is_big(rel) || access(path, F_OK) == 0) return;
+    snprintf(to, sizeof to, "%s/%s", s_hdd, rel);
+    if (access(to, F_OK) == 0) snprintf(path, cap, "%s", to);
 }
+static void junction(const char* link_path, const char* to) { (void)link_path; (void)to; }
 #else
 static void junction(const char* link, const char* to)
 {
@@ -387,7 +401,11 @@ static void mirror(const char* from, const char* to, int link)
         snprintf(a, sizeof a, "%s\\%s", from, f.cFileName);
         snprintf(b, sizeof b, "%s\\%s", to, f.cFileName);
         if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) mirror(a, b, link);
+#ifdef LBP_PS5
+        else if (link && is_big(f.cFileName)) continue;     /* path_link finds it */
+#else
         else if (link && (strstr(f.cFileName, ".fsb") || strstr(f.cFileName, ".farc") || strstr(f.cFileName, ".sdat"))) { if (!there(b) && !CreateHardLinkA(b, a, NULL)) CopyFileA(a, b, FALSE); }
+#endif
         else CopyFileA(a, b, FALSE);
     } while (FindNextFileA(h, &f));
     FindClose(h);
@@ -477,6 +495,10 @@ void lbp_level_at_start(void)
     wchar_t say[160];
     int missing;
     FILE* f = fopen("levels\\next.txt", "rb");
+#ifdef LBP_PS5
+    extern void lbp_ps5_log(const char* line);   /* stderr isn't a file yet this early */
+    if (!f) { char no[200]; snprintf(no, sizeof no, "levels: no next.txt (%s): the story", strerror(errno)); lbp_ps5_log(no); }
+#endif
     if (!f) return;
     if (fgets(root, sizeof root, f) && fgets(name, sizeof name, f)) name[strcspn(name, "\r\n")] = 0;
     fclose(f);
@@ -513,9 +535,16 @@ void lbp_level_at_start(void)
         mirror(from, WORLD "\\game", 1);
         if (put_level(hdd, root, names, n)) {
             const char* installed = WORLD "\\game\\BCES00141\\USRDIR\\data.farc";
+#ifdef LBP_PS5
+            installed = WORLD "\\PS3_GAME\\USRDIR\\data.farc";
+            lbp_slashes(s_hdd, sizeof s_hdd, hdd);
+            GetFullPathNameA(WORLD, sizeof s_world, s_world, NULL);
+            g_ps3_host_options.path_link = path_link;
+#else
             DeleteFileA(installed);
             if (!CreateHardLinkA(installed, WORLD "\\PS3_GAME\\USRDIR\\data.farc", NULL))
                 CopyFileA(WORLD "\\PS3_GAME\\USRDIR\\data.farc", installed, FALSE);
+#endif
             if (there(installed) && GetFullPathNameA(WORLD, sizeof full, full, NULL)) {
                 _putenv_s("PS3_VFS_ROOT", full);
 #ifdef LBP_V130
@@ -526,6 +555,11 @@ void lbp_level_at_start(void)
             }
         }
     }
+#ifdef LBP_PS5
+    char was[200];
+    snprintf(was, sizeof was, "levels: %s: %d files, %s", root, n, s_playing[0] ? "in place of First Steps" : "not possible, the story instead");
+    lbp_ps5_log(was);
+#endif
     fprintf(stderr, "[levels] %s: %d files, %s\n", root, n, s_playing[0] ? "in place of First Steps" : "not possible, the story instead");
     free(names);
 }

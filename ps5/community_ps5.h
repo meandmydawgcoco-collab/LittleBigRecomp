@@ -37,7 +37,8 @@ typedef struct { DWORD dwFileAttributes; char cFileName[256]; } WIN32_FIND_DATAA
 
 static void lbp_slashes(char* out, size_t n, const char* path)
 {
-    snprintf(out, n, "%s", path);
+    /* the PS5 lets no app change its folder, so a path without one is made a full one here */
+    snprintf(out, n, "%s%s", path[0] == '/' || path[0] == '\\' ? "" : "/app0/", path);
     for (char* p = out; *p; p++) if (*p == '\\') *p = '/';
 }
 
@@ -85,14 +86,6 @@ static int CopyFileA(const char* from, const char* to, int fail_if_there)
     if (x) fclose(x);
     if (y && fclose(y)) ok = 0;
     return ok;
-}
-static int CreateHardLinkA(const char* link_path, const char* to, void* unused)
-{
-    char a[MAX_PATH], b[MAX_PATH];
-    (void)unused;
-    lbp_slashes(a, sizeof a, link_path);
-    lbp_slashes(b, sizeof b, to);
-    return link(b, a) == 0;
 }
 static DWORD GetFullPathNameA(const char* rel, DWORD n, char* out, char** unused)
 {

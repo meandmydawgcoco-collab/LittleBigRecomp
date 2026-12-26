@@ -116,7 +116,12 @@ void lbp_save_at_start(void)
 #include <sys/stat.h>
 #include <unistd.h>
 
-static const char* const k_marker = "backups/restore-at-start";
+#ifdef LBP_PS5
+#define BACKUPS "/app0/backups"   /* no app may change its folder there */
+#else
+#define BACKUPS "backups"
+#endif
+static const char* const k_marker = BACKUPS "/restore-at-start";
 
 static const struct { const char* name; const char* place; } k_parts[] = {
     { "save",  "home/00000001/savedata/BCES00141" },
@@ -167,14 +172,14 @@ static int copy_files(const char* from, const char* to)
 static int newest(void)
 {
     int best = 0;
-    DIR* d = opendir("backups");
+    DIR* d = opendir(BACKUPS);
     if (!d) return 0;
     struct dirent* e;
     while ((e = readdir(d)) != NULL) {
         char path[300];
         struct stat st;
         const int n = atoi(e->d_name);
-        snprintf(path, sizeof path, "backups/%s", e->d_name);
+        snprintf(path, sizeof path, BACKUPS "/%s", e->d_name);
         if (n > best && stat(path, &st) == 0 && S_ISDIR(st.st_mode)) best = n;
     }
     closedir(d);
@@ -188,13 +193,13 @@ int lbp_save_backup(void)
     int files = 0;
     part_dir(from, sizeof from, 0);
     if (!there(from)) return 0;
-    mkdir("backups", 0777);
-    snprintf(to, sizeof to, "backups/%d", n);
+    mkdir(BACKUPS, 0777);
+    snprintf(to, sizeof to, BACKUPS "/%d", n);
     mkdir(to, 0777);
     for (int i = 0; i < 2; i++) {
         part_dir(from, sizeof from, i);
         if (!there(from)) continue;
-        snprintf(to, sizeof to, "backups/%d/%s", n, k_parts[i].name);
+        snprintf(to, sizeof to, BACKUPS "/%d/%s", n, k_parts[i].name);
         const int c = copy_files(from, to);
         if (!c) return 0;
         files += c;
@@ -220,12 +225,12 @@ void lbp_save_at_start(void)
     fclose(f);
     unlink(k_marker);
     char to[1024], from[64];
-    snprintf(from, sizeof from, "backups/%d/save", n);
+    snprintf(from, sizeof from, BACKUPS "/%d/save", n);
     if (n < 1 || !there(from)) return;
     if (!lbp_save_backup()) { fprintf(stderr, "[port] the save couldn't be backed up, so it stays\n"); return; }
     int ok = 1;
     for (int i = 0; i < 2; i++) {
-        snprintf(from, sizeof from, "backups/%d/%s", n, k_parts[i].name);
+        snprintf(from, sizeof from, BACKUPS "/%d/%s", n, k_parts[i].name);
         part_dir(to, sizeof to, i);
         if (there(from) && !copy_files(from, to)) ok = 0;
     }
