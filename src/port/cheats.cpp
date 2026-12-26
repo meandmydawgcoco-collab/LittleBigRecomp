@@ -33,6 +33,7 @@ static const float FLY_SPEED = 20.0f;   /* about a quick run, upwards */
 
 static bool s_log = getenv("LBP_CHEAT_LOG") != nullptr;
 
+
 /* A part of a character. The player's own thing has a player part at +0x24. */
 static bool is_player(uint32_t creature)
 {
@@ -42,15 +43,20 @@ static bool is_player(uint32_t creature)
 
 /* every character, every frame, before it looks at what it touches */
 extern "C" double lbp_now_ms(void);
+extern "C" void lbp_bot_seen(uint32_t body, uint32_t state, uint32_t thing);   /* bot.cpp: the test player */
+extern "C" void lbp_bot_frame(void);
 
 extern "C" void lbp_creature(ppu_context* ctx)
 {
     const uint32_t c = (uint32_t)ctx->gpr[3];
     if (!is_player(c)) return;
+    { const uint32_t bd = vm_read32(vm_read32(c + 0x8) + 0xC); if (bd) lbp_bot_seen(bd, vm_read32(c + C_STATE), vm_read32(c + 0x8)); }
+    { static int off = -1; if (off < 0) off = getenv("LBP_NO_CREATURE") != nullptr; if (off) return; }
     const uint32_t body = vm_read32(vm_read32(c + 0x8) + 0xC);
     if (body && lbp_setting(LBP_FLY) && (g_ps3_host_options.pad_buttons & 0x4000) && !vm_read32(c + C_STATE) &&
         lbp_guest_float(body + 0x24) < FLY_SPEED)
         lbp_set_guest_float(body + 0x24, FLY_SPEED);
+#ifndef LBP_V130   /* 1.30 undoes it: not in its menu */
     /* no-clip: the place is set from the left stick each frame and the speed
      * held at nothing, so neither falling nor a wall can move you */
     static bool noclip_was_on;
@@ -69,6 +75,7 @@ extern "C" void lbp_creature(ppu_context* ctx)
         lbp_set_guest_float(body + 0x20, 0.0f);
         lbp_set_guest_float(body + 0x24, 0.0f);
     }
+#endif
     const int jump = lbp_setting(LBP_JUMP), speed = lbp_setting(LBP_WALK_SPEED);
     if (s_log) {
         static int n;
@@ -302,7 +309,7 @@ static void undo_watch(void)
 extern "C" void lbp_lookat(ppu_context* ctx)
 {
     if ((uint32_t)ctx->lr == GAME_CAMERA) { undo_watch(); guard_arm(); guard_report(); }
-    if (GAME_CAMERA && (uint32_t)ctx->lr == GAME_CAMERA) { free_camera(ctx); bigger_thermometer(); }
+    if (GAME_CAMERA && (uint32_t)ctx->lr == GAME_CAMERA) { free_camera(ctx); bigger_thermometer(); lbp_bot_frame(); }
     if (!s_log) return;
     static uint32_t lr[16], n[16];
     static int calls;

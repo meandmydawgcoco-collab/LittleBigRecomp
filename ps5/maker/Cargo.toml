@@ -1,0 +1,19 @@
+[package]
+name = "lbp-ps5-maker"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+[[bin]]
+name = "Make-LittleBigPlanet-PS5"
+path = "src/main.rs"
+
+[dependencies]
+rfd = "0.15"
+sha2 = "0.10"
+
+[profile.release]
+strip = true
+debug = 0
+
+[workspace]

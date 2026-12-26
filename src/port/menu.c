@@ -162,8 +162,8 @@ static const row k_cheats[] = {
     TOGGLE(L"Unlock all items", LBP_UNLOCK_ALL, L"Every material, object, sticker, decoration and background in your Popit, story progress untouched. Turning it off takes back only what it added. Happens the next time the game starts."),
 #endif
     TOGGLE(L"Bigger thermometer", LBP_UNLIMITED_THERMO, L"Create mode: four times the things, shapes, stickers and switches before the thermometer fills. Memory limits stay, so the warning still comes when a level really is too big."),
+#ifndef LBP_V130   /* not found in 1.30 yet; and 1.30 puts a place that is set back where it was */
     TOGGLE(L"Walk through walls", LBP_NOCLIP, L"No-clip: the left stick moves you anywhere, through walls and in the air. For looking around and getting unstuck."),
-#ifndef LBP_V130   /* not found in 1.30 yet */
     TOGGLE(L"Open every story level", LBP_ALL_LEVELS, L"Levels you haven't reached yet can be played. Off locks them again."),
     TOGGLE(L"Hide the score and timers", LBP_HIDE_HUD, L"For clean pictures."),
 #endif

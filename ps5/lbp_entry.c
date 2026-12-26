@@ -437,6 +437,15 @@ static void widen_cpus(void)
     }
 }
 
+/* a message the player sees, in the PS5's own notifications */
+int sceKernelSendNotificationRequest(int device, void* request, size_t size, int blocking);
+static void tell(const char* message)
+{
+    static struct { char unused[45], message[3075]; } request;
+    snprintf(request.message, sizeof request.message, "%s", message);
+    sceKernelSendNotificationRequest(0, &request, sizeof request, 0);
+}
+
 int main(void)
 {
     lbp_ps5_log("LittleBigPlanet PS5: main reached");
@@ -455,6 +464,13 @@ int main(void)
     { extern void emutls_fast_begin(void); emutls_fast_begin(); }
     pthread_t beat;
     if (pthread_create(&beat, NULL, heartbeat, NULL) == 0) pthread_detach(beat);
+    {   /* the game's own code, which the player made on their PC (split_app.c) */
+        extern const char* lbp_load_game(const char* path, char* line, size_t size);
+        static char line[200];
+        const char* why = lbp_load_game(APP "/lbp.ps5.prx", line, sizeof line);
+        if (line[0]) lbp_ps5_log(line);
+        if (why) { lbp_ps5_log(why); tell(why); (void)sceSystemServiceHideSplashScreen(); sceKernelUsleep(8000000); return 1; }
+    }
     lbp_ps5_log("starting the game");
     (void)sceSystemServiceHideSplashScreen();
     return lbp_main(2, argv);

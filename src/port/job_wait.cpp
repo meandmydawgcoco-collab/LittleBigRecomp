@@ -10,6 +10,10 @@
 // done, so nothing about the order of work changes: only how the main thread spends the wait.
 #ifdef LBP_V130
 #include "ppu_recomp.h"
+#ifdef LBP_PS5   // the game's code is a file of its own there: ps5/split_app.c
+extern "C" void (*lbp_game_wait)(ppu_context*);
+#define func_0037F27C lbp_game_wait
+#endif
 #ifdef _WIN32
 #include <windows.h>
 #include <intrin.h>
@@ -95,4 +99,37 @@ extern "C" void lbp_job_wait_at_start(void)
         fprintf(stderr, "[job-wait] on: the main thread sleeps until the SPU jobs write their progress\n");
     }
 }
+#ifdef LBP_V130   // 1.01: smoke.cpp
+// Smoke (the game's fluid jobs, "SPLUID0" and "SPLUID1"): func_00382E7C starts one step of it a frame, in turns on
+// the two queues, and func_00382DAC only waited for the step before last. All steps work in the same buffers: a PS3
+// was done with one long before the next, here two steps close together (a slow frame, then a fast one) could run at
+// the same time, and the smoke's movement blew up into streaks across the screen. So wait for the other queue's
+// step first, with the game's own wait for a job group (14 and 15, as func_00380D0C does when the game closes).
+
+extern "C" void lbp_smoke_wait(ppu_context* ctx)
+{
+    static const bool off = getenv("LBP_SMOKE_WAIT") && atoi(getenv("LBP_SMOKE_WAIT")) == 0;
+    if (off) return;
+    const uint32_t queue = vm_read32(vm_read32((uint32_t)ctx->gpr[2] - 0x7344u));
+    if (queue > 1u) return;
+    const uint32_t group = vm_read32((uint32_t)ctx->gpr[2] - 0x73D0u) + (15u - queue) * 16u;
+    if (!vm_read32(group + 4u)) return;     // no step of the other queue since the last wait
+    static const bool log = getenv("LBP_SMOKE_LOG") != nullptr;
+    LARGE_INTEGER a, b;
+    if (log) QueryPerformanceCounter(&a);
+    const ppu_context before = *ctx;
+    ctx->gpr[3] = 15u - queue;
+    ctx->gpr[4] = 0;
+    ctx->lr = 0x00382E7Cu;
+    func_0037F27C(ctx);
+    *ctx = before;
+    if (log) {
+        static long n, late; static long long worst, sum;
+        QueryPerformanceCounter(&b);
+        const long long us = (b.QuadPart - a.QuadPart) / 10;
+        n++; sum += us; if (us > 20) late++; if (us > worst) worst = us;
+        if (n % 60 == 0) { fprintf(stderr, "[smoke] %ld steps, %ld waited, %lld us in all, longest %lld\n", n, late, sum, worst); worst = 0; }
+    }
+}
+#endif
 #endif

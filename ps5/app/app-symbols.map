@@ -1,0 +1,6 @@
+/* LittleBigPlanet's symbol visibility: the C++ new/delete operators stay inside the app (the PS5 converter can't publish an app's exports). From PS5_Vulkan's tooling/native/app-symbols.map (GPL-3.0-or-later). */
+{
+    local:
+        _Zn*;
+        _Zd*;
+};

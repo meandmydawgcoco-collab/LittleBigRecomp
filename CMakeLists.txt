@@ -87,6 +87,14 @@ if(NOT RECOMP_SOURCES)
     message(FATAL_ERROR "src/recomp/ is empty -- run tools/relift.py first")
 endif()
 
+# The PS5's app holds none of the game's code: that is lbp.ps5.prx, which the
+# player's PC tool makes (ps5/maker, ps5/split.h).
+option(LBP_GAME_FILE "Leave the lifted code out: it comes in a file of its own (PS5)" OFF)
+if(LBP_GAME_FILE)
+    set(RECOMP_SOURCES "")
+    set(SPU_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/ps3recomp/runtime/spu/spu_dispatch_mt.c")
+endif()
+
 add_executable(LittleBigRecomp
     "${PS3RECOMP_DIR}/runtime/ppu/tests/boot_main.cpp"
     "${PS3RECOMP_DIR}/runtime/ppu/ppu_loader.cpp"
@@ -144,8 +152,10 @@ if(MSVC)
 else()
     set(RECOMP_OPTIONS "-w;-fstrict-aliasing")
 endif()
+if(RECOMP_SOURCES)
 set_source_files_properties(${RECOMP_SOURCES} PROPERTIES COMPILE_OPTIONS "${RECOMP_OPTIONS}"
     COMPILE_DEFINITIONS "PPU_PLAY=1;PPU_FAST_FP=1")
+endif()
 # Records every function the game enters, for the FN_* diagnostics and the stall
 # reports: a store and an exception scope in each, so not in a build to play.
 option(LBP_FN_TRACE "Record the game's function calls (diagnostics)" OFF)

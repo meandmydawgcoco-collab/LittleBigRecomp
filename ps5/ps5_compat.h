@@ -36,4 +36,14 @@ void WakeByAddressSingle(void* address);
 #ifdef __cplusplus
 }
 #endif
+#ifdef __linux__   /* the player's PC tool (ps5/maker) compiles the game's code with Zig's musl headers: this is what the PS5's own call it */
+#include <stdio.h>
+#undef stderr
+#ifdef __cplusplus
+extern "C" FILE* __stderrp;
+#else
+extern FILE* __stderrp;
+#endif
+#define stderr __stderrp
+#endif
 #endif
