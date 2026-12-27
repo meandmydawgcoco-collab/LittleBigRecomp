@@ -91,6 +91,22 @@ typedef struct {
     list_thread thread;
 } scan;
 
+/* n bytes from the file's place <at>. The PS5's fread takes an unbuffered file byte by byte: 2.6 seconds a megabyte. */
+static size_t read_at(FILE* f, uint64_t at, void* to, size_t n)
+{
+#ifdef LBP_PS5
+    size_t have = 0;
+    while (have < n) {
+        const ssize_t got = pread(fileno(f), (char*)to + have, n - have, (off_t)(at + have));
+        if (got <= 0) break;
+        have += (size_t)got;
+    }
+    return have;
+#else
+    return _fseeki64(f, (long long)at, SEEK_SET) ? 0 : fread(to, 1, n, f);
+#endif
+}
+
 static scan s_every, s_match;
 static scan* s_show = &s_every;
 static list_lock s_list = LIST_LOCK_INIT;
@@ -152,12 +168,14 @@ static DWORD WINAPI scanning(LPVOID arg)
     size_t have = 0, got;
     uint64_t base = 0;              /* where b starts in the file */
     int go = b != NULL;
-#ifndef LBP_PS5
+#ifdef LBP_PS5
+    const ULONGLONG began = GetTickCount64();
+#else
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
 #endif
     if (f) setvbuf(f, NULL, _IONBF, 0);
     while (go && !s->stop) {
-        got = fread(b + have, 1, CHUNK - have, f);
+        got = read_at(f, base + have, b + have, CHUNK - have);
         have += got;
         size_t p = 0;
         while (go && p < have) {
@@ -176,6 +194,12 @@ static DWORD WINAPI scanning(LPVOID arg)
     }
     free(b);
     if (f) fclose(f);
+#ifdef LBP_PS5
+    extern void lbp_ps5_log(const char* line);
+    char say[120];
+    snprintf(say, sizeof say, "levels: %d of the list in %d ms%s", (int)s->n, (int)(GetTickCount64() - began), s->stop ? ", stopped" : "");
+    lbp_ps5_log(say);
+#endif
     InterlockedExchange(&s->busy, 0);
     return 0;
 }
@@ -230,7 +254,7 @@ static const lbp_level* row_at(uint32_t at)
     char *t = s_row[use].text, *f[6];
     size_t n = 0;
     if (!s_list_file && (s_list_file = fopen(LIST, "rb"))) setvbuf(s_list_file, NULL, _IONBF, 0);
-    if (s_list_file && !fseek(s_list_file, (long)at, SEEK_SET)) n = fread(t, 1, ROW_BYTES - 1, s_list_file);
+    if (s_list_file) n = read_at(s_list_file, at, t, ROW_BYTES - 1);
     t[n] = 0;
     t[strcspn(t, "\n")] = 0;
     for (int i = 0; i < 6; i++) { f[i] = t; t += strcspn(t, "\t"); if (*t) *t++ = 0; }

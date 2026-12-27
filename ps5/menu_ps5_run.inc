@@ -95,7 +95,19 @@ static void* menu_thread(void* unused)
             s_scale = (float)sh / 720.0f;
             if (s_scale * (PANEL_W + 40) > (float)sw) s_scale = (float)sw / (PANEL_W + 40);
             if (open) {
-                if (resize(&s_canvas, sw, sh)) { draw_menu(); put(0, 0); dump_canvas(); }
+                if (resize(&s_canvas, sw, sh)) {
+                    const ULONGLONG t0 = GetTickCount64();
+                    draw_menu();
+                    const ULONGLONG t1 = GetTickCount64();
+                    put(0, 0);
+                    const ULONGLONG t2 = GetTickCount64();
+                    dump_canvas();
+                    if (getenv("LBP_MENU_DUMP")) {   /* tests */
+                        char say[120];
+                        snprintf(say, sizeof say, "menu page %d row %d: drawn in %d ms, shown in %d, picture in %d", s_tab, s_at[s_tab], (int)(t1 - t0), (int)(t2 - t1), (int)(GetTickCount64() - t2));
+                        lbp_ps5_log(say);
+                    }
+                }
             } else {
                 const int m = (int)(24 * s_scale);
                 counted = GetTickCount64();

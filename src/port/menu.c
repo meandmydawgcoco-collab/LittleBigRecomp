@@ -736,16 +736,26 @@ static void draw_counter(int how)
 /* LBP_MENU_DUMP=<file.ppm>: the last menu drawn, for tests */
 static void dump_canvas(void)
 {
+    static unsigned char line[3 * 7680];
+    char part[1024];
     const char* path = getenv("LBP_MENU_DUMP");
-    FILE* f = path && *path ? fopen(path, "wb") : NULL;
+    if (!path || !*path || s_canvas.w > 7680 || strlen(path) > sizeof part - 6) return;
+    snprintf(part, sizeof part, "%s.part", path);   /* a reader never gets half a picture */
+    FILE* f = fopen(part, "wb");
     if (!f) return;
     fprintf(f, "P6\n%d %d\n255\n", s_canvas.w, s_canvas.h);
-    for (int i = 0; i < s_canvas.w * s_canvas.h; i++) {
-        const uint32_t p = s_canvas.px[i];
-        const unsigned char c[3] = { (unsigned char)(p >> 16), (unsigned char)(p >> 8), (unsigned char)p };
-        fwrite(c, 1, 3, f);
+    for (int y = 0; y < s_canvas.h; y++) {
+        const uint32_t* p = s_canvas.px + (size_t)y * s_canvas.w;
+        for (int x = 0; x < s_canvas.w; x++) {
+            line[3 * x] = (unsigned char)(p[x] >> 16);
+            line[3 * x + 1] = (unsigned char)(p[x] >> 8);
+            line[3 * x + 2] = (unsigned char)p[x];
+        }
+        fwrite(line, 3, (size_t)s_canvas.w, f);
     }
     fclose(f);
+    remove(path);
+    rename(part, path);
 }
 
 #ifndef LBP_PS5
