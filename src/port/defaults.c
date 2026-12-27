@@ -84,7 +84,9 @@ static void lbp_defaults(void)
      * the RSX on a wrap instead of waiting for it to finish the ring, which
      * would hold back those very jobs. 100 ms is a safety bound only. */
     use("GCM_SEMA_ACQUIRE", "1");
-    use("GCM_SEMA_ACQUIRE_ONLY", "430,440,450");
+    use("GCM_SEMA_ACQUIRE_ONLY", "430,440,450,4E0,4F0,500");
+    /* The last three belong to the lights; those jobs can be done before the RSX even starts the frame. */
+    use("GCM_SEMA_COUNT_SPU", "4E0,4F0,500");
     use("GCM_SEMA_ACQUIRE_MS", "100");
     use("GCM_RECYCLE_CHASE", "1");
     /* A drawing side that is busy for long (a first shader build, a slow disk) is waited for, not overtaken: that
