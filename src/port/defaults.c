@@ -87,6 +87,9 @@ static void lbp_defaults(void)
     use("GCM_SEMA_ACQUIRE_ONLY", "430,440,450");
     use("GCM_SEMA_ACQUIRE_MS", "100");
     use("GCM_RECYCLE_CHASE", "1");
+    /* A drawing side that is busy for long (a first shader build, a slow disk) is waited for, not overtaken: that
+     * left the picture broken for the rest of the run. */
+    use("GCM_FIFO_PATIENCE_MS", "60000");
     /* Without this a redirected output gets a line for every wait and event. */
     use("PS3_VERBOSE", "0");
     lbp_language();
