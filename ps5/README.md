@@ -18,6 +18,7 @@ files, no EBOOT, no generated C code and no lbp.ps5.prx. You make all of those y
 | `sdl_ps5.c`, `sdl/` | A small stand-in for the parts of SDL2 the runtime uses. The DualSense is read through `scePad` (with rumble), sound goes out through `sceAudioOut`, and the picture goes straight to the TV through Vulkan's `VK_KHR_display`. |
 | `menu_ps5.h`, `menu_ps5_draw.inc`, `menu_ps5_run.inc` | The PC port's settings menu (`src/port/menu.c`) on the PS5. It has the same tabs, settings and community levels. It is drawn over the game by the Vulkan backend, with DualSense button pictures. |
 | `menu_font.h`, `tools/make_font.py` | The menu's letters: Ubuntu Light, with Hack for anything Ubuntu lacks. Both licences are beside them. |
+| `emutls_fast.c` | Quicker thread variables, and stacks for the game's threads out of the PS5's big memory pool. |
 | `community_ps5.h` | Lets community levels work on the PS5: its files, SHA-1, and HTTPS downloads from archive.org through the PS5's own `libSceHttp`, which checks certificates. |
 | `ps5_compat.h` | The few POSIX parts that the PS5's FreeBSD libc lacks. |
 | `split.h`, `split_app.c`, `split_module.c`, `gen_slots.py`, `port-names.txt`, `library.ld` | Keep the game's code out of the app. It is a file of its own, `lbp.ps5.prx`, which each player makes on their own PC. The app loads it at start and the two exchange the addresses they need. |
@@ -43,9 +44,7 @@ Every setting from the PC menu is there, except for these:
 - **Pause and mute in the background.** A PS5 app is never in the background while it is played.
 - **Unlock all items.** It runs a Java tool on the PC. Turn it on there, then copy the save across.
 
-Two settings work differently on a PS5:
-- **Version 1.01 / 1.30.** Each version is a separate app, so the menu tells you which app to open.
-- **Back up the save.** Backups go into the app's own folder (`backups/`) on the PS5.
+There is no **Switch game version** either: this app is the 1.30 one. Save backups go into the app's own folder (`backups/`).
 
 ## Building
 
