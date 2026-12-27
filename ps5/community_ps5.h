@@ -197,7 +197,9 @@ int sceHttpGetStatusCode(int req, int* code);
 int sceHttpReadData(int req, void* data, size_t size);
 
 typedef struct lbp_http_template* HINTERNET;      /* the template's number, or NULL */
-static HINTERNET lbp_http_open(void)
+/* Its pools come out of the small part of memory the PS5's own libraries and every thread's stack share: once the game
+ * runs there can be too little left (sceSslInit says 0x8002000C), so the menu's thread asks for them as the app starts. */
+static int lbp_http_pools(void)
 {
     static int ctx = -1;
     if (ctx < 0) {
@@ -205,8 +207,15 @@ static HINTERNET lbp_http_open(void)
         const int net = sceNetPoolCreate("lbp-levels", 64 * 1024, 0);
         const int ssl = sceSslInit(512 * 1024);
         ctx = net >= 0 && ssl >= 0 ? sceHttpInit(net, ssl, 256 * 1024) : -1;
-        if (ctx < 0) { lbp_logf("levels: the PS5's HTTPS couldn't start (net %d, ssl %d, http %d)", net, ssl, ctx); ctx = -1; return NULL; }
+        if (ctx < 0) { lbp_logf("levels: the PS5's HTTPS couldn't start (net %d, ssl %d, http %d)", net, ssl, ctx); ctx = -1; }
     }
+    return ctx;
+}
+void lbp_http_early(void) { (void)lbp_http_pools(); }
+static HINTERNET lbp_http_open(void)
+{
+    const int ctx = lbp_http_pools();
+    if (ctx < 0) return NULL;
     const int t = sceHttpCreateTemplate(ctx, "LevelList/1.0", 2, 1);
     if (t <= 0) { lbp_logf("levels: no HTTP template (%d)", t); return NULL; }
     sceHttpSetAutoRedirect(t, 1);

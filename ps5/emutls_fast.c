@@ -72,11 +72,61 @@ void emutls_fast_begin(void) {
     __atomic_fetch_add(&g_full, 1, __ATOMIC_RELAXED);   /* no room here: this thread keeps the long way */
 }
 
-typedef struct { void* (*run)(void*); void* arg; } start;
+/* ---- the threads' stacks ----
+ * The runtime asks for 256 MB each, on a PC only addresses. Here a stack is real memory, out of the 448 MB that the
+ * game file, the system's libraries and every other thread share: the first few threads took all of it, the rest got
+ * 1 MB scraps, and later ones could get none. So a big one is 8 MB of direct memory (a pool of gigabytes) at an address of
+ * its own, with nothing mapped below it. An ended thread's is used again after five seconds: by then the kernel has
+ * long let go of it. */
+#include <sys/types.h>
+#include <time.h>
+size_t sceKernelGetDirectMemorySize(void);
+int sceKernelAllocateDirectMemory(off_t start, off_t end, size_t len, size_t align, int type, off_t* phys);
+int sceKernelMapDirectMemory(void** addr, size_t len, int prot, int flags, off_t phys, size_t align);
+
+enum { STACKS = 192 };
+#define STACK_SIZE ((size_t)8 << 20)
+#define STACK_BASE 0x3000000000ull       /* the guest space is at 64 GB, malloc's heap at 128, the driver's memory at 256 */
+static struct { void* at; int busy; time_t ended; } g_stack[STACKS];
+static int g_stacks;
+static pthread_mutex_t g_stack_lock = PTHREAD_MUTEX_INITIALIZER;
+static time_t seconds(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec; }
+
+static int take_stack(void) {            /* its number, or -1 */
+    int k = -1;
+    pthread_mutex_lock(&g_stack_lock);
+    const time_t now = seconds();
+    for (int i = 0; i < g_stacks && k < 0; i++) if (!g_stack[i].busy && now - g_stack[i].ended > 5) k = i;
+    if (k < 0 && g_stacks < STACKS) {
+        off_t phys = 0;
+        void* at = (void*)(uintptr_t)(STACK_BASE + (uint64_t)g_stacks * 2 * STACK_SIZE);
+        if (sceKernelAllocateDirectMemory(0, (off_t)sceKernelGetDirectMemorySize(), STACK_SIZE, 2u << 20, 0, &phys) >= 0 &&
+            sceKernelMapDirectMemory(&at, STACK_SIZE, 0x03, 0x10 /* fixed */, phys, 2u << 20) >= 0)
+            g_stack[k = g_stacks++].at = at;
+    }
+    if (k >= 0) g_stack[k].busy = 1;
+    pthread_mutex_unlock(&g_stack_lock);
+    return k;
+}
+static void give_stack(int k) {
+    pthread_mutex_lock(&g_stack_lock);
+    g_stack[k].ended = seconds();
+    g_stack[k].busy = 0;
+    pthread_mutex_unlock(&g_stack_lock);
+}
+int lbp_ps5_stacks(int* made) {          /* for the log */
+    int n = 0;
+    for (int i = 0; i < g_stacks; i++) n += g_stack[i].busy;
+    *made = g_stacks;
+    return n;
+}
+
+typedef struct { void* (*run)(void*); void* arg; int stack; } start;
+static void ended(void* stack) { forget(NULL); if ((intptr_t)stack >= 0) give_stack((int)(intptr_t)stack); }
 static void* started(void* v) {
     const start s = *(start*)v; void* r; free(v);
     emutls_fast_begin();
-    pthread_cleanup_push(forget, NULL);   /* pthread_exit comes by here too */
+    pthread_cleanup_push(ended, (void*)(intptr_t)s.stack);   /* pthread_exit comes by here too */
     r = s.run(s.arg);
     pthread_cleanup_pop(1);
     return r;
@@ -84,7 +134,21 @@ static void* started(void* v) {
 int lbp_pthread_create(pthread_t* t, const pthread_attr_t* a, void* (*run)(void*), void* arg) {
     start* s = malloc(sizeof *s);
     if (!s) return pthread_create(t, a, run, arg);
-    s->run = run; s->arg = arg;
+    s->run = run; s->arg = arg; s->stack = -1;
+    size_t asked = 0;
+    pthread_attr_t mine;
+    if (a && pthread_attr_getstacksize(a, &asked) == 0 && asked >= (1u << 20) && (s->stack = take_stack()) >= 0) {
+        int detached = PTHREAD_CREATE_JOINABLE;
+        pthread_attr_getdetachstate(a, &detached);
+        pthread_attr_init(&mine);
+        pthread_attr_setdetachstate(&mine, detached);
+        int r = pthread_attr_setstack(&mine, g_stack[s->stack].at, STACK_SIZE);
+        if (!r) r = pthread_create(t, &mine, started, s);
+        pthread_attr_destroy(&mine);
+        if (!r) return 0;
+        give_stack(s->stack);
+        s->stack = -1;
+    }
     const int r = pthread_create(t, a, started, s);
     if (r) free(s);
     return r;

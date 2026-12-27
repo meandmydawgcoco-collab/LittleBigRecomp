@@ -53,6 +53,7 @@ static void* menu_thread(void* unused)
 {
     (void)unused;
     const ULONGLONG start = GetTickCount64();
+    { void lbp_http_early(void); lbp_http_early(); }   /* community_ps5.h: while there is memory for it */
     srand((unsigned)start);
     int sw = 0, sh = 0;
     for (;;) {                   /* until the game's picture is on the TV */

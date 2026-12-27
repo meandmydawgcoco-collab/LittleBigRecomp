@@ -28,6 +28,8 @@
 
 int sceKernelUsleep(unsigned int microseconds);
 int sceSystemServiceHideSplashScreen(void);
+int sceKernelAvailableFlexibleMemorySize(size_t* available);     /* what thread stacks and the system's libraries share */
+int sceKernelConfiguredFlexibleMemorySize(size_t* configured);
 unsigned cellGcm_flip_request_count(void);   /* cellGcmSys.c: the game's flips so far */
 extern const char* g_hle_inflight[64];
 unsigned ppu_prof_gpr(int idx, int reg);
@@ -62,6 +64,14 @@ static void logf_(const char* format, ...)
     lbp_ps5_log(line);
 }
 
+/* what is left of the small pool that thread stacks and the system's libraries share, logged */
+void lbp_ps5_small_pool(const char* where)
+{
+    size_t left = 0, whole = 0;
+    if (sceKernelAvailableFlexibleMemorySize(&left) == 0 && sceKernelConfiguredFlexibleMemorySize(&whole) == 0)
+        logf_("small pool, %s: %u of %u KB left", where, (unsigned)(left >> 10), (unsigned)(whole >> 10));
+}
+
 /* the driver is linked in: PS5_Vulkan's RADV */
 typedef void (*vk_void_function)(void);
 extern vk_void_function vk_icdGetInstanceProcAddr(void* instance, const char* name) __attribute__((weak));
@@ -76,6 +86,7 @@ __attribute__((constructor(100))) static void lbp_ps5_environment(void)
 {
     const int fd = open(APP "/lbp-ps5-log.txt", O_WRONLY | O_CREAT | O_TRUNC, 0666);
     if (fd >= 0) close(fd);
+    lbp_ps5_small_pool("start");
     FILE* f = fopen(APP "/lbp-env.txt", "r");
     if (f) {
         char line[512];
@@ -355,6 +366,11 @@ static void* heartbeat(void* arg)
                           (unsigned long long)w[0], (unsigned long long)w[1], (unsigned long long)w[2], (unsigned long long)w[3],
                           (unsigned long long)w[4], (unsigned)w[5]);
         }
+        size_t left = 0;
+        extern int lbp_ps5_stacks(int*);     /* emutls_fast.c */
+        int made = 0; const int busy = lbp_ps5_stacks(&made);
+        sceKernelAvailableFlexibleMemorySize(&left);
+        n += snprintf(line + n, sizeof line - (size_t)n, " %d of %d stacks, small pool %u MB;", busy, made, (unsigned)(left >> 20));
         for (int t = 0; t < 64 && n < (int)sizeof line - 40; t++)
             if (g_hle_inflight[t]) n += snprintf(line + n, sizeof line - (size_t)n, " t%d %s", t, g_hle_inflight[t]);
         lbp_ps5_log(line);
@@ -449,6 +465,7 @@ static void tell(const char* message)
 int main(void)
 {
     lbp_ps5_log("LittleBigPlanet PS5: main reached");
+    lbp_ps5_small_pool("main");
     if (freopen(APP "/lbp-ps5-stdout.txt", "w", stdout)) setvbuf(stdout, NULL, _IOLBF, 0);
     if (freopen(APP "/lbp-ps5-stderr.txt", "w", stderr)) setvbuf(stderr, NULL, _IOLBF, 0);
     const char* missing = !is_file(APP "/game/EBOOT.elf") ? "game/EBOOT.elf"
@@ -471,6 +488,7 @@ int main(void)
         if (line[0]) lbp_ps5_log(line);
         if (why) { lbp_ps5_log(why); tell(why); (void)sceSystemServiceHideSplashScreen(); sceKernelUsleep(8000000); return 1; }
     }
+    lbp_ps5_small_pool("game file loaded");
     lbp_ps5_log("starting the game");
     (void)sceSystemServiceHideSplashScreen();
     return lbp_main(2, argv);
