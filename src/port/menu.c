@@ -65,6 +65,7 @@ static void act_defaults(void)
 }
 static void act_story(void);
 /* "Play LittleBigPlanet.exe" reads ..\version.txt at the next start */
+#ifndef LBP_PS5
 static void act_version(void)
 {
 #ifdef LBP_V130
@@ -72,15 +73,12 @@ static void act_version(void)
 #else
     const char* other = "1.30";
 #endif
-#ifdef LBP_PS5
-    swprintf(s_note, 160, L"On the PS5 each version is an app of its own: start LittleBigPlanet PC (%s) from the home screen.", other);
-#else
     FILE* f = fopen("..\\version.txt", "wb");
     if (f) { fputs(other, f); fclose(f); }
     swprintf(s_note, 160, f ? L"Version %hs starts the next time you open the game. Each keeps its own save."
                             : L"Couldn't write version.txt next to the game.", other);
-#endif
 }
+#endif
 static void act_quit(void)
 {
     if (!s_quit_asked) {
@@ -176,11 +174,13 @@ static const row k_game[] = {
     TOGGLE(L"Pause in the background", LBP_PAUSE_UNFOCUSED, L"The game waits while another window is in front."),
     TOGGLE(L"Mute in the background", LBP_MUTE_UNFOCUSED, L"No sound while another window is in front."),
 #endif
+#ifndef LBP_PS5   /* a PS5 app holds one version */
     ACTION(L"Switch game version", act_version,
 #ifdef LBP_V130
            L"Playing 1.30 (the last update). Choose this for the original 1.01 next time."),
 #else
            L"Playing 1.01 (as on the disc). Choose this for the 1.30 update next time: newer community levels."),
+#endif
 #endif
 #ifdef LBP_PS5
     ACTION(L"Back up the save now", act_backup, L"Keeps a copy of your progress on this PS5."),
@@ -588,7 +588,13 @@ static void draw_levels(float px, float py)
     wchar_t say[160];
     if (!n) {
         text(px + PANEL_W / 2, rows_y() + 120, 20, 1, 1, SOFT, s_search[0] ? L"Nothing has that name." : L"There is no list of levels yet.");
-        if (!s_search[0]) text(px + PANEL_W / 2, rows_y() + 152, 16, 0, 1, SOFT, L"Run \x201CGet Community Levels.bat\x201D beside Play LittleBigPlanet: one click.");
+        if (!s_search[0]) text(px + PANEL_W / 2, rows_y() + 152, 16, 0, 1, SOFT, 
+#ifdef LBP_PS5
+            L"Run the PC tool again and say yes to community levels, then copy the levels folder here."
+#else
+            L"Run \x201CGet Community Levels.bat\x201D beside Play LittleBigPlanet: one click."
+#endif
+            );
     }
     for (int i = top; i < n && i < top + SHOWN; i++) {
         const lbp_level* lv = lbp_levels_at(i);

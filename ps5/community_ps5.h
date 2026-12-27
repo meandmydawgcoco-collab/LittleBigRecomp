@@ -225,7 +225,7 @@ static uint8_t* lbp_http_get(HINTERNET tmpl, const char* url, size_t* size, int*
     *size = 0; *code = 0;
     const int c = sceHttpCreateConnectionWithURL(t, url, 1);
     const int r = c > 0 ? sceHttpCreateRequestWithURL(c, 0, url, 0) : -1;
-    if (r > 0 && sceHttpSendRequest(r, NULL, 0) >= 0 && sceHttpGetStatusCode(r, code) >= 0 && *code == 200)
+    if (r > 0 && sceHttpSendRequest(r, NULL, 0) >= 0 && sceHttpGetStatusCode(r, code) >= 0 && (*code == 200 || *code == 503))
         for (;;) {
             if (room - *size < 65536) {
                 uint8_t* more = room < (64u << 20) ? (uint8_t*)realloc(b, room = room * 2 + 262144) : NULL;

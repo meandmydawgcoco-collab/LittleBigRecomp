@@ -157,7 +157,7 @@ static uint8_t* ask(HINTERNET net, const char* h, size_t* size, int* code)
         WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, NULL, &status, &len, NULL)) {
         *code = (int)status;
         size_t room = 0;
-        if (status == 200)
+        if (status == 200 || status == 503)      /* 503: gone() reads why */
             for (;;) {
                 if (room - *size < 65536) {
                     uint8_t* more = room < (64u << 20) ? (uint8_t*)realloc(b, room = room * 2 + 262144) : NULL;
@@ -175,6 +175,14 @@ static uint8_t* ask(HINTERNET net, const char* h, size_t* size, int* code)
 }
 #endif
 
+/* A file that isn't in the archive's zip: archive.org says 503 for it, with what its unzip said (11: no such file), not 404. */
+static int gone(const uint8_t* b, size_t size)
+{
+    static const char k[] = "exit status: 11";
+    for (size_t i = 0; b && i + sizeof k - 1 <= size; i++) if (!memcmp(b + i, k, sizeof k - 1)) return 1;
+    return 0;
+}
+
 /* levels/files/<name>: there already, or asked for; only kept if it is what its name says */
 static uint8_t* file_of(HINTERNET net, const char* h, size_t* size, int* code)
 {
@@ -189,7 +197,8 @@ static uint8_t* file_of(HINTERNET net, const char* h, size_t* size, int* code)
     for (int k = 0; net && k < 4; k++) {
         if (k) Sleep(1000u << k);
         b = ask(net, h, size, code);
-        if (b && sha1(b, *size, sum) && (hex(sum, now), !strcmp(now, h))) {
+        if (*code == 503 && gone(b, *size)) *code = 404;
+        if (b && *code == 200 && sha1(b, *size, sum) && (hex(sum, now), !strcmp(now, h))) {
             FILE* f = fopen(path, "wb");
             const int ok = f && fwrite(b, 1, *size, f) == *size;
             if (f) fclose(f);
@@ -216,7 +225,9 @@ static int collect(HINTERNET net, const char* root, char (*names)[41], wchar_t* 
         uint8_t* b = file_of(net, names[i], &size, &code);
         if (!b) {
             if (i == 0) {
-                wcscpy(say, code == 404 ? L"The archive doesn't have this level." : L"Couldn't reach archive.org. Check the internet connection.");
+                wcscpy(say, code == 404 ? L"The archive doesn't have this level." : 
+                          code ? L"archive.org is too busy right now. Try again in a few minutes." :
+                                 L"Couldn't reach archive.org. Check the internet connection.");
                 return 0;
             }
             if (code != 404) { wcscpy(say, L"The download stopped. Choose the level again to go on."); return 0; }

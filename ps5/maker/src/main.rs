@@ -151,7 +151,9 @@ fn compile(zig: &Path, work: &Path) -> Res<Vec<String>> {
         jobs.push((name.clone(), object, if name.ends_with(".cpp") { PPU } else { SPU }, std::fs::metadata(path).map_or(1, |about| about.len())));
     }
     io("made", &work.join("obj"), std::fs::create_dir_all(work.join("obj")))?;
-    let objects: Vec<String> = jobs.iter().map(|job| job.1.clone()).collect();
+    // linked by name, as the port's own build does
+    let mut objects: Vec<String> = jobs.iter().map(|job| job.1.clone()).collect();
+    objects[2..].sort();
     let all = jobs.len();
     jobs.retain(|job| !work.join(&job.1).is_file());
     if jobs.len() < all { say(&format!("  {} of {all} were done before, going on from there", all - jobs.len())); }
@@ -263,10 +265,12 @@ fn make(kit: &Kit, given: &Given) -> Res<PathBuf> {
             right_disc(&own)?;
         }
     }
-    let data = own.join("USRDIR/data.sdat");
+    // the SPU job programs: the disc's, and as many again that came with the update
     let there = work.join("disc/PS3_GAME/USRDIR");
     io("made", &there, std::fs::create_dir_all(&there))?;
-    io("copied", &data, std::fs::copy(&data, there.join("data.sdat")))?;
+    for (from, name) in [(own.join("USRDIR"), "data.sdat"), (update.join("USRDIR"), "patch.sdat")] {
+        io("copied", &from.join(name), std::fs::copy(from.join(name), there.join(name)))?;
+    }
     place(&update, &app.join("hdd/game/BCES00141"))?;
     place(&flash, &app.join("dev_flash"))?;
     io("made", &app, std::fs::create_dir_all(app.join("game")))?;
@@ -298,7 +302,7 @@ fn make(kit: &Kit, given: &Given) -> Res<PathBuf> {
         if let Err(error) = got { say(&format!("  That didn't work, so the Levels page stays empty for now (run this again later for it):\n  {error}")); return Ok(app); }
     } else { say("5 of 5: community levels: nothing to do."); }
     // the game's code as C: none of it stays
-    let _ = std::fs::remove_dir_all(&work);
+    if std::env::var_os("LBP_KEEP_WORK").is_none() { let _ = std::fs::remove_dir_all(&work); }
     Ok(app)
 }
 

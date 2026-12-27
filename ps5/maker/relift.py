@@ -279,6 +279,11 @@ __attribute__((constructor)) static void lbp_pm_register(void)
         sys.exit(f"\nThe game's SPU job code comes from your disc's data.sdat, but {why}.\n"
                  "The extracted disc looks incomplete or damaged. Delete the 'disc' folder (or link) and run the\n"
                  "build again to extract it from your .iso, or pick a full extracted copy of the disc.")
+    # half of them come with the update. Without those the game runs, but its jobs are interpreted, ten times slower
+    found = len(list(Path("analysis/jobmods").glob("jobmod_*.bin")))
+    if found < 89:
+        sys.exit(f"\nOnly {found} of the game's 89 SPU job programs were found: patch.sdat of the 1.30 update (in dev_hdd0/game/\n"
+                 "BCES00141/USRDIR) is missing or damaged. Install the update again in RPCS3.")
     tool("lift_jobmods.py", "--jobmods", "analysis/jobmods", "--out", "src/spu_gen/jobmods",
          "--register", "src/spu_gen/jobmods_register.c")
 
