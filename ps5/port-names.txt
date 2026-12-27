@@ -34,6 +34,7 @@ ppu_vm_size
 ps3_hle_call
 ps3_indirect_call
 snprintf
+spu_bad_count
 spu_begin_image
 spu_drain_call
 spu_halt
