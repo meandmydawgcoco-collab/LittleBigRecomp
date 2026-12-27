@@ -60,7 +60,7 @@ with its `prospero-cmake`.
 **The PC tool.** In Git Bash, with MinGW's gcc, Rust and Python 3.13: `bash ps5/maker/build.sh <out>`. It makes the
 download: `Make-LittleBigPlanet-PS5.exe` and its `files` folder.
 
-The app is called "LittleBigPlanet PC (1.30)", with title ID PPSA93181. 
+The app is called "LittleBigPlanet (PS5 port)", with title ID PPSA93181. 
 
 ## Files on the PS5
 
