@@ -143,7 +143,8 @@ static void find_names(void)
 static void read_won(unsigned char* won)
 {
     char p[1024];
-    const char* root = getenv("PS3_GAMEDATA_ROOT");
+    const char* root = getenv("PS3_TROPHY_ROOT");   /* the PS5: see sceNpTrophy.c */
+    if (!root || !*root) root = getenv("PS3_GAMEDATA_ROOT");
     snprintf(p, sizeof p, "%s/trophies/NPWR00160.json", root && *root ? root : "gamedata");
     memset(won, 0, MOST);
     FILE* f = fopen(p, "rb");

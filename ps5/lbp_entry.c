@@ -102,6 +102,7 @@ __attribute__((constructor(100))) static void lbp_ps5_environment(void)
     setenv("PS3_VFS_ROOT", APP "/hdd", 0);
     setenv("PS3_HDD0_ROOT", APP "/hdd", 0);
     setenv("PS3_DEV_FLASH", APP "/dev_flash", 0);
+    setenv("PS3_TROPHY_ROOT", APP, 0);     /* trophies/NPWR00160.json */
 #ifdef LBP_V130
     setenv("PS3_GAME_PATCH", "1", 0);
 #endif
