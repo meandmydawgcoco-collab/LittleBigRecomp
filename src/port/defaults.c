@@ -82,10 +82,13 @@ static void lbp_defaults(void)
      * (labels 0x430/0x440/0x450) before drawing them, as on the console:
      * drawing early showed stray grey triangles. The command ring then follows
      * the RSX on a wrap instead of waiting for it to finish the ring, which
-     * would hold back those very jobs. 100 ms is a safety bound only. */
+     * would hold back those very jobs. 1000 ms is a safety bound only. */
     use("GCM_SEMA_ACQUIRE", "1");
-    use("GCM_SEMA_ACQUIRE_ONLY", "430,440,450");
-    use("GCM_SEMA_ACQUIRE_MS", "100");
+    use("GCM_SEMA_ACQUIRE_ONLY", "430,440,450,4E0,4F0,500");
+    /* The last three belong to the lights. Their jobs start on the RSX's word, once it has cleared the labels: a
+     * job manager looked at without being asked (the idle probe) ran them before that, a frame out of step. */
+    use("SPURS_IDLE_PROBE", "0");
+    use("GCM_SEMA_ACQUIRE_MS", "1000");
     use("GCM_RECYCLE_CHASE", "1");
     /* A drawing side that is busy for long (a first shader build, a slow disk) is waited for, not overtaken: that
      * left the picture broken for the rest of the run. */
