@@ -101,6 +101,7 @@ def lift_ppu(nids=True):
     hook_cheats_130()
     hook_stickers_130()
     hook_smoke_130()
+    hook_fonts_130()
     hook_options_130()
 
 
@@ -152,6 +153,14 @@ def hook_stickers_130():
     rewritten for the next frame at once; the transfer gets the bytes it was written for"""
     patch_lifted("ctx->lr = 0x001AE750; func_0054ABC8(ctx); DRAIN_TRAMPOLINE(ctx);\n",
                  "        cellGcm_keep_transfer_source(vm_read32(ctx->gpr[28] + 0x0));\n")
+
+
+def hook_fonts_130():
+    """1.30: a font can be asked for a letter while another thread still loads it. Its letter table is then at
+    address 0, all zeros, and the search (func_000A881C) goes round in it forever: a rare freeze at the start.
+    Such a font has no letters yet, so the next one is tried"""
+    patch_lifted("        ctx->gpr[3] = vm_read32(ctx->gpr[31] + 0x29C);\n",
+                 "        if (!(uint32_t)ctx->gpr[3]) goto loc_000A895C;\n")
 
 
 def hook_smoke_130():

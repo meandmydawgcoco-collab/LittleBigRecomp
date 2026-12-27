@@ -1036,19 +1036,8 @@ static DWORD WINAPI menu_thread(LPVOID unused)
     }
 }
 
-#ifdef LBP_V130
-/* "Skip the opening films" in 1.30, whose makers' switch for it is gone */
-static int file_hidden(const char* path)
-{
-    return lbp_setting(LBP_SKIP_FILMS) && strstr(path, "lbpintro.bik") != NULL;
-}
-#endif
-
 __attribute__((constructor)) static void lbp_menu_start(void)
 {
-#ifdef LBP_V130
-    g_ps3_host_options.file_hidden = file_hidden;
-#endif
     lbp_controls_install();
     lbp_voices_install();
     if (lbp_setting(LBP_FULLSCREEN)) _putenv_s("PS3RECOMP_FULLSCREEN", "1");   /* full screen from the first picture */

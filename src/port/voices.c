@@ -52,8 +52,25 @@ static void voice_instead(char* path, size_t cap)
 
 static uint32_t le32(const uint8_t* b) { return b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24; }
 
+#ifdef LBP_V130
+/* "Skip the opening films" in 1.30, whose makers' switch for it is gone: the film is one picture long. (Without
+ * its file the game's film player never recovers: the Introduction's television stays black, and it never ends.) */
+static void film_skip(const char* path, uint64_t pos, uint8_t* bytes, size_t n)
+{
+    static const uint8_t ONE[4] = { 1, 0, 0, 0 };   /* the number of pictures, in the header twice */
+    if (pos >= 20 || !lbp_setting(LBP_SKIP_FILMS) || !ends_in(path, "lbpintro.bik")) return;
+    for (uint64_t i = 0; i < 4; i++) {
+        if (8 + i >= pos && 8 + i < pos + n) bytes[8 + i - pos] = ONE[i];
+        if (16 + i >= pos && 16 + i < pos + n) bytes[16 + i - pos] = ONE[i];
+    }
+}
+#endif
+
 static void film_read(const char* path, uint64_t pos, void* bytes, size_t n)
 {
+#ifdef LBP_V130
+    film_skip(path, pos, bytes, n);
+#endif
     enum { TRACKS = 32, HEAD = 44 + 12 * TRACKS };   /* the count, then a size, a rate and a number for each */
     const int which = lbp_setting(LBP_VOICE_LANGUAGE);
     if (!which || pos >= HEAD || !ends_in(path, ".bik")) return;
