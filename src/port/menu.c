@@ -268,8 +268,10 @@ static void press(const row* r)
 
 static int rows_here(void) { return LEVELS ? lbp_levels_count() : TROPHIES ? lbp_trophy_count() : k_tabs[s_tab].count; }
 
+static int s_want_last;     /* the Levels page goes to the level chosen last as soon as it is found */
 static void move_to(int to)
 {
+    s_want_last = 0;
     const int n = rows_here();
     if (!n) { s_at[s_tab] = s_top[s_tab] = 0; return; }
     s_at[s_tab] = (to + n) % n;
@@ -298,6 +300,7 @@ static void act_story(void)
 static int s_spell;
 static void search_now(void)
 {
+    s_want_last = 0;
     lbp_levels_search(s_search);
     for (int i = 0; i < TABS; i++) if (!k_tabs[i].rows) s_at[i] = s_top[i] = 0;
     s_note[0] = 0;
@@ -333,15 +336,22 @@ static int type_search(void)
 }
 
 /* the Levels page opens on the level chosen last, when the search would show it (#10) */
-static void at_last_level(void)
+static void at_last_level(void) { s_want_last = LEVELS && lbp_level_last()[0]; }
+static void go_to_last(void)
 {
-    if (!LEVELS) return;
-    const char* last = lbp_level_last();
-    if (!last[0]) return;
-    for (int i = 0, n = lbp_levels_count(); i < n; i++) {
-        const lbp_level* lv = lbp_levels_at(i);
-        if (lv && !strcmp(lv->root, last)) { move_to(i); return; }
-    }
+    const int at = s_want_last ? lbp_levels_last() : -1;
+    if (at >= 0) move_to(at);
+    else if (!lbp_levels_busy()) s_want_last = 0;
+}
+/* the list is looked through in the background: whether the Levels page has something new to show */
+static int levels_news(void)
+{
+    static int was_busy; static ULONGLONG at;
+    if (!s_open || !LEVELS) { was_busy = 0; return 0; }
+    const int busy = lbp_levels_busy();
+    if (busy == was_busy && (!busy || GetTickCount64() - at < 200)) return 0;
+    was_busy = busy; at = GetTickCount64();
+    return 1;
 }
 static void show_tab(int t) { s_spell = 0; s_tab = (t + TABS) % TABS; s_note[0] = 0; s_quit_asked = 0; at_last_level(); }
 
@@ -583,10 +593,12 @@ static void fit(float x, float y, float size, int bold, int align, ink c, const 
 
 static void draw_levels(float px, float py)
 {
-    const int n = rows_here(), top = s_top[s_tab];
+    go_to_last();
+    const int busy = lbp_levels_busy(), n = rows_here(), top = s_top[s_tab];
     const char* last = lbp_level_last();
     wchar_t say[160];
-    if (!n) {
+    if (!n && busy) text(px + PANEL_W / 2, rows_y() + 120, 20, 1, 1, SOFT, L"Looking...");
+    else if (!n) {
         text(px + PANEL_W / 2, rows_y() + 120, 20, 1, 1, SOFT, s_search[0] ? L"Nothing has that name." : L"There is no list of levels yet.");
         if (!s_search[0]) text(px + PANEL_W / 2, rows_y() + 152, 16, 0, 1, SOFT, 
 #ifdef LBP_PS5
@@ -598,6 +610,7 @@ static void draw_levels(float px, float py)
     }
     for (int i = top; i < n && i < top + SHOWN; i++) {
         const lbp_level* lv = lbp_levels_at(i);
+        if (!lv) break;             /* a new search has just begun */
         const int on = i == s_at[s_tab];
         const float y = rows_y() + ROW_H * (float)(i - top), mid = y + (ROW_H - 5) / 2, right = px + PANEL_W - 32 - 18;
         wchar_t hearts[24];
@@ -622,8 +635,8 @@ static void draw_levels(float px, float py)
         text(px + 32, py + PANEL_H - 78, 16, 0, 0, ACCENT, L"\x25B6 The level you chose last.");
     else if (lv && !s_spell) fit(px + 32, py + PANEL_H - 78, 16, 0, 0, SOFT, lv->about[0] ? lv->about : "No description.", PANEL_W - 64);
     wchar_t s[120];
-    if (s_search[0]) swprintf(s, 120, L"\x201C%hs\x201D   %d found", s_search, n);
-    else swprintf(s, 120, L"%d levels", n);
+    if (s_search[0]) swprintf(s, 120, L"\x201C%hs\x201D   %d found%ls", s_search, n, busy ? L"..." : L"");
+    else swprintf(s, 120, L"%d levels%ls", n, busy ? L"..." : L"");
     text(px + PANEL_W - 32, py + 38, 17, 0, 2, s_search[0] ? ACCENT : SOFT, s);
 }
 
@@ -982,7 +995,7 @@ static DWORD WINAPI menu_thread(LPVOID unused)
         if (GetTickCount64() > settled) apply();
         int redraw = act_on(pad_keys(get) | (int)InterlockedExchange(&s_keys, 0) | script_keys(start));
         if (InterlockedExchange(&s_redraw, 0)) redraw = 1;
-        if (type_search()) redraw = 1;
+        if (type_search() | levels_news()) redraw = 1;
         static int was_level; static ULONGLONG said_at;
         const int level = lbp_level_state(NULL, 0);
         if (level != was_level || (level == LBP_LV_GETTING && GetTickCount64() - said_at > 250)) {

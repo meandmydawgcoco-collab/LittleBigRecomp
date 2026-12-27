@@ -12,8 +12,10 @@ typedef struct {
 
 enum { LBP_LV_IDLE, LBP_LV_GETTING, LBP_LV_READY, LBP_LV_FAILED };
 
-int  lbp_levels_count(void);                /* that match the search */
-const lbp_level* lbp_levels_at(int i);
+int  lbp_levels_count(void);                /* that match the search: found so far, while it is busy */
+int  lbp_levels_busy(void);                 /* the list is still being looked through */
+int  lbp_levels_last(void);                 /* the place of the level chosen last, or -1 (or not found yet) */
+const lbp_level* lbp_levels_at(int i);      /* for right now: it goes after 64 other levels are looked at */
 void lbp_levels_search(const char* words);  /* every word, in the name or the author */
 void lbp_level_get(const lbp_level* lv);    /* starts; lbp_level_state says how it goes */
 int  lbp_level_state(wchar_t* say, int n);

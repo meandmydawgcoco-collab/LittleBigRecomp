@@ -293,7 +293,9 @@ fn make(kit: &Kit, given: &Given) -> Res<PathBuf> {
     say("  making the PS5 file...");
     link(&zig, &work, &objects, &app.join("lbp.ps5.prx"))?;
 
-    if given.levels && !app.join("levels/list130.tsv").is_file() {
+    // up to v0.1.0-alpha the list had 334,000 levels (49 MB); now it has all 1.4 million (about 180 MB)
+    let whole = std::fs::metadata(app.join("levels/list130.tsv")).is_ok_and(|list| list.len() > 100_000_000);
+    if given.levels && !whole {
         say("5 of 5: getting the list of community levels from archive.org (15 to 30 minutes)...");
         io("made", &app, std::fs::create_dir_all(app.join("levels")))?;
         let list = work.join("list130.tsv");

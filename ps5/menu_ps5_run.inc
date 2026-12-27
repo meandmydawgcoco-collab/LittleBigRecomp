@@ -68,7 +68,7 @@ static void* menu_thread(void* unused)
     for (;;) {
         if (GetTickCount64() > settled) apply();
         int redraw = act_on(pad_keys() | script_keys(start));
-        if (type_search()) redraw = 1;
+        if (type_search() | levels_news()) redraw = 1;
         static int was_level; static ULONGLONG said_at;
         const int level = lbp_level_state(NULL, 0);
         if (level != was_level || (level == LBP_LV_GETTING && GetTickCount64() - said_at > 250)) {
