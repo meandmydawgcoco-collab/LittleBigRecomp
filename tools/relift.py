@@ -144,6 +144,9 @@ def hook_jobs():
     # func_00251FF8 copies the sticker sheet's table with a transfer and rewrites it for the next frame at once
     patch_lifted("ctx->lr = 0x0025213C; func_0061A858(ctx); DRAIN_TRAMPOLINE(ctx);\n",
                  "        cellGcm_keep_transfer_source(vm_read32((uint32_t)ctx->gpr[30]));\n")
+    # func_000CF318 looks a font up while another thread may still be making the list: a missing entry ends the search
+    patch_lifted("        ctx->gpr[3] = vm_read32(ctx->gpr[31] + 0x29C);\n",
+                 "        if (!(uint32_t)ctx->gpr[3]) goto loc_000CF45C;\n")
 
 
 def hook_cheats():

@@ -382,6 +382,31 @@ def convert(text, report):
     return "\n".join(out)
 
 
+# LittleBigPlanet's physics jobs look for the farthest of a shape's corners, whose number stands before them. A number no
+# local store could hold means the shape is something else, and the search would go on for minutes: the game "freezes".
+# So it's looked at once before the loop: spu_bad_count (ps3recomp, spu_coherency.c) writes down where it came from.
+# The shapes also hang together in a chain: one that leads back into itself would never end either.
+CORNERS = re.compile(r"^(\w+__loc_(\w+)): ;\n(?=\s*r34 = spu_ai\(r34, 4\);\n(?:.*\n){2}\s*r60 = spu_clgt\(r37, r34\);)", re.M)
+CHAIN = re.compile(r"^( *)(if \(r11\._u32\[0\] == 0\) \{ SPU_STAY\(ctx, 0x(\w+),.*\n\s*r30 = spu_il\(0\);\n\s*r4 = spu_ls_read128\(ctx, r35)", re.M)
+TELL = ("{ extern void spu_bad_count(spu_context*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t); "
+        "spu_bad_count(ctx, 0x%su, %s, r35._u32[0], r36._u32[0], r43._u32[0], r44._u32[0]); %s = spu_il(0); }\n")
+
+
+def guard_corners(text):
+    if "spu_bad_count" in text:
+        return text
+    text, found = CORNERS.subn(lambda m: "        if (__builtin_expect(r37._u32[0] > 16384u, 0)) " + TELL % (m[2], "r37._u32[0]", "r37") + m[0], text)
+    if not found:
+        return text
+    # counted over one call of the search (up to 16384 shapes in a local store, times the few directions asked for)
+    text, chains = CHAIN.subn(lambda m: "        if (__builtin_expect(++chain > 1000000u, 0)) " + TELL % (m[3], "chain", "r11") + m[1] + m[2], text)
+    at = text.rindex("        switch (ctx->comp_entry) {", 0, text.index("++chain"))
+    text = text[:at] + "        uint32_t chain = 0;\n" + text[at:]
+    if (found, chains) != (1, 1):
+        raise SystemExit(f"a physics job looks different: {found} searches, {chains} chains")
+    return text
+
+
 def main():
     if sys.argv[1] == "--check":
         report = []
@@ -391,7 +416,7 @@ def main():
     for path in sorted(Path(sys.argv[1]).rglob("spu_recomp*.c")):
         report = []
         text = path.read_text(encoding="utf-8")
-        new = convert(text, report)
+        new = guard_corners(convert(text, report))
         if new != text:
             path.write_text(new, encoding="utf-8", newline="\n")
             print(path.parent.name, "; ".join(report))
