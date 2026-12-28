@@ -11,7 +11,7 @@ param(
     [string]$Firmware = '',
     [string]$Disc = '',
     [string]$Eboot = '',
-    [string]$Ref = 'v0.1.27-beta',
+    [string]$Ref = 'v0.1.28-beta',
     [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
@@ -26,7 +26,7 @@ function Fail([string]$t) {
 }
 function Get-DiscId([string]$sfo) {
     # TITLE_ID out of PARAM.SFO: header 0x14 bytes, then 16-byte entries (key, format, length, max, data)
-    if (-not (Test-Path $sfo)) { return $null }
+    if (-not (Test-Path -LiteralPath $sfo)) { return $null }
     # .NET reads relative paths from the folder the script was started in, not PowerShell's: give it the full path
     $b = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $sfo).ProviderPath)
     if ($b.Length -lt 0x14 -or [BitConverter]::ToUInt32($b, 0) -ne 0x46535000) { return $null }
@@ -57,9 +57,16 @@ function Run([string]$what, [scriptblock]$cmd) {
 Write-Host 'Build LittleBigPlanet for Windows  (BRING YOUR OWN GAME)' -ForegroundColor Yellow
 Write-Host '--------------------------------------------------------'
 if (-not $PSBoundParameters.ContainsKey('Root') -and -not $Yes) {
-    $a = Read-Host "Where should it go? Press Enter for $Root, or type a folder (for example D:\Games\LittleBigPlanet)"
-    if ($a.Trim()) { $Root = $a.Trim().Trim('"') }
+    $default = $Root
+    do {
+        $a = Read-Host "Where should it go? Press Enter for $default, or type a folder (for example D:\Games\LittleBigPlanet)"
+        $Root = if ($a.Trim()) { $a.Trim().Trim('"') } else { $default }
+        $bad = $Root -match '[\[\]*?]'
+        if ($bad) { Write-Host '  Not that one: the build tools can''t work in a folder with [ ] in its name. (Your disc can be in one.)' -ForegroundColor Yellow }
+    } while ($bad)
 }
+# (the build tools look up the real folder, and take [ ] in it for a pattern: a link doesn't help there)
+if ($Root -match '[\[\]*?]') { Fail "the folder '$Root' has [ ] in its name, which the build tools can't handle. Start this again with another folder. (Your disc can be in one.)" }
 # The build tools can't handle a space in a folder's name, and RecompLauncher's own folder has one ("Recomp Games").
 # The game still goes in the folder asked for; it's only reached through a link without a space, at the top of that drive.
 function Get-LinkTarget([string]$d) {
@@ -331,38 +338,86 @@ function Invoke-Python { & (Get-Command $py[0] -CommandType Application | Select
 
 # ---- 2. the source --------------------------------------------------------------------------------
 New-Item -ItemType Directory -Force $Root | Out-Null
-if (-not (Test-Path (Join-Path $Src '.git'))) {
-    Say "Downloading the source ($Ref)..."
-    Run 'Downloading the source' { git -c core.longpaths=true clone --quiet $Repo $Src }
+New-Item -ItemType Directory -Force $Src | Out-Null
+# A download that was stopped halfway (the window closed, no internet for a moment) leaves lock files or half a folder
+# behind, and git then refuses every later run (#12). So: up to three tries, clearing up more each time. Only git's own
+# data and ps3recomp are ever cleared, never your disc, EBOOT.elf, settings or saves.
+function Remove-Tree([string]$d) { cmd /d /c "if exist `"$d`" rmdir /s /q `"$d`" 2>nul"; $global:LASTEXITCODE = 0 }
+function Clear-GitLocks {
+    $busy = [bool](Get-Process git -ErrorAction SilentlyContinue)
+    Get-ChildItem -LiteralPath '.git' -Recurse -Force -File -Filter '*.lock' -ErrorAction SilentlyContinue |
+        Where-Object { -not $busy -or $_.LastWriteTime -lt (Get-Date).AddMinutes(-2) } |
+        Remove-Item -Force -ErrorAction SilentlyContinue
+}
+function Get-Release([int]$try) {
+    if ($try -eq 3) { Remove-Tree '.git' }
+    if (-not (Test-Path '.git')) {
+        git init --quiet
+        if ($LASTEXITCODE -ne 0) { return $false }
+        git remote add origin $Repo
+    }
+    Clear-GitLocks
+    git rev-parse --quiet --verify "$Ref^{commit}" | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        git -c core.longpaths=true fetch --progress --tags $Repo '+refs/heads/*:refs/remotes/origin/*' | Out-Host
+        if ($LASTEXITCODE -ne 0) { return $false }
+    }
+    git -c core.longpaths=true -c advice.detachedHead=false checkout --quiet --force $Ref | Out-Host
+    return ($LASTEXITCODE -eq 0)
+}
+function Get-Emulator([int]$try) {
+    # a ps3recomp that isn't git's own (unzipped by hand, or half gone) is in the way
+    if ($try -eq 3 -or -not (Test-Path 'ps3recomp\.git') -or -not (Test-Path '.git\modules\ps3recomp\HEAD')) {
+        Remove-Tree 'ps3recomp'; Remove-Tree '.git\modules\ps3recomp'
+    }
+    Clear-GitLocks
+    git submodule --quiet sync | Out-Host
+    git -c core.longpaths=true submodule update --init --force --progress --depth 1 | Out-Host   # (only this version, not its history: a third of the download)
+    if ($LASTEXITCODE -ne 0) { return $false }
+    $want = git rev-parse HEAD:ps3recomp
+    $have = git -C ps3recomp rev-parse HEAD
+    return ($want -and $want -eq $have -and (Test-Path 'ps3recomp\requirements.txt'))
+}
+function Get-Part([string]$what, [scriptblock]$get) {
+    foreach ($try in 1..3) {
+        if (& $get $try) { return }
+        if ($try -lt 3) { Write-Host "$what didn't work. Clearing up and trying again..." -ForegroundColor Yellow; Start-Sleep 3 }
+    }
+    Fail "$what failed three times. The messages above say why. Is the internet working, and is there room on the drive? Then run this again: it repairs a half-finished download by itself."
 }
 Push-Location $Src
 # .NET file calls use the process's folder: keep it the same as PowerShell's
 [Environment]::CurrentDirectory = (Get-Location).ProviderPath
 try {
-    Run 'Getting the release' { git -c core.longpaths=true fetch --quiet --tags origin }
-    Run 'Getting the release' { git -c advice.detachedHead=false checkout --quiet $Ref }
-    Run 'Getting the emulator part' { git -c core.longpaths=true submodule update --init --quiet }
+    Say "Downloading the source ($Ref)..."
+    Get-Part 'Downloading the source' { param($try) Get-Release $try }
+    Say 'Downloading the emulator part...'
+    Get-Part 'Downloading the emulator part' { param($try) Get-Emulator $try }
     Say 'Setting up Python...'
     Run 'Installing Python packages' { Invoke-Python -m pip install --quiet --disable-pip-version-check -r ps3recomp\requirements.txt }
 
     # ---- 3. your own game -------------------------------------------------------------------------
     if (-not (Test-Path 'disc\PS3_GAME')) {
         if (-not $Disc) { Fail 'no disc was given (-Disc).' }
-        if (Test-Path $Disc -PathType Container) {
-            if (-not (Test-Path (Join-Path $Disc 'PS3_GAME'))) { Fail "'$Disc' has no PS3_GAME folder in it." }
+        if (Test-Path 'disc') { cmd /d /c 'rmdir disc 2>nul'; $global:LASTEXITCODE = 0 }   # an empty one, or a link to nothing
+        Remove-Tree 'disc.part'                                                          # half a disc, from a run that was stopped
+        if (Test-Path -LiteralPath $Disc -PathType Container) {
+            if (-not (Test-Path -LiteralPath (Join-Path $Disc 'PS3_GAME'))) { Fail "'$Disc' has no PS3_GAME folder in it." }
             Say 'Linking your extracted disc...'
             cmd /d /c mklink /J disc "$Disc" 2>$null | Out-Null
             # a junction can only point at a local drive (#12): from a network drive the disc is copied instead
             if (-not (Test-Path 'disc\PS3_GAME')) {
                 if (Test-Path 'disc') { cmd /d /c rmdir disc 2>$null | Out-Null }
                 Say "That drive can't be linked to, so your disc is copied instead (a few GB, a few minutes)..."
-                robocopy "$Disc" disc /E /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
+                robocopy "$Disc" disc.part /E /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
                 if ($LASTEXITCODE -ge 8) { Fail "the disc couldn't be copied from '$Disc'." }
                 $global:LASTEXITCODE = 0
+                Rename-Item 'disc.part' 'disc'
             }
         } else {
             Say 'Extracting your disc...'
-            Run 'Extracting the disc' { Invoke-Python tools\extract_iso.py "$Disc" disc }
+            Run 'Extracting the disc' { Invoke-Python tools\extract_iso.py "$Disc" disc.part }
+            Rename-Item 'disc.part' 'disc'
         }
         if (-not (Test-Path 'disc\PS3_GAME')) { Fail 'the disc has no PS3_GAME folder. Is it LittleBigPlanet?' }
     }
@@ -377,7 +432,7 @@ try {
         $why = Get-EbootProblem $Eboot
         if ($why) { Fail "${Eboot}: $why" }
         New-Item -ItemType Directory -Force game | Out-Null
-        Copy-Item $Eboot 'game\EBOOT.elf'
+        Copy-Item -LiteralPath $Eboot 'game\EBOOT.elf'
     }
 
     # the disc's own EBOOT, not the 1.30 update's (what RPCS3 runs once the update's in): the lift fails halfway
@@ -415,7 +470,7 @@ $fw = $env:PS3_DEV_FLASH
 if (-not $fw -and (Test-Path (Join-Path $Root 'dev_flash'))) { $fw = Join-Path $Root 'dev_flash' }
 if (-not $fw -and $Firmware) {
     $flash = if ((Split-Path $Firmware -Leaf) -eq 'dev_flash') { $Firmware } else { Join-Path $Firmware 'dev_flash' }
-    if (Test-Path $flash) {
+    if (Test-Path -LiteralPath $flash) {
         # a link, not a copy: dev_flash next to "Play LittleBigPlanet" is the first place the launcher looks
         cmd /d /c "mklink /J `"$(Join-Path $Root 'dev_flash')`" `"$flash`"" | Out-Null
         if (Test-Path (Join-Path $Root 'dev_flash')) { $fw = $flash; Say "Using the PS3 system files in $flash" }

@@ -2,6 +2,7 @@
 game/
 vfs
 disc/
+disc.part/
 analysis/
 src/recomp/
 src/gen/
