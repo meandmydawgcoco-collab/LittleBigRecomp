@@ -1,7 +1,7 @@
 # levels_fetch.py <levels.db>: reads the "slot" table of archive.org's dry.db (item dry23db) in pieces over the net and
 # keeps the LittleBigPlanet 1 levels. Nothing but the list is written.
 import sys,struct,sqlite3,time,urllib.request,concurrent.futures as cf
-U='https://archive.org/download/dry23db/dry.db'; P=4096; N=647302; B=1024
+U='https://archive.org/download/dry23db/dry.db'; P=4096; N=552960; B=1024 # the whole file has 647302 pages, the ones after these hold other tables
 def get(a,n):
     for k in range(8):
         try:

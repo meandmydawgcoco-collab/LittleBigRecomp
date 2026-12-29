@@ -246,7 +246,7 @@ if (-not $Yes) {
     if (-not (Test-Path (Join-Path $Src 'levels\list.tsv'))) {
         Write-Host ''
         Write-Host 'The menu''s Levels page can download and play levels other players made. It needs a list of them first.'
-        $getLevels = Ask 'Get that list at the end? It adds 15 to 30 minutes (or later: run "Get Community Levels")'
+        $getLevels = Ask 'Get that list at the end? It adds half an hour to 2 hours (or later: run "Get Community Levels")'
     }
     Write-Host ''
     Say 'That''s everything. If a tool is missing it asks once more, then you can leave it alone.'

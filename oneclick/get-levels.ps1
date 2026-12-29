@@ -64,7 +64,7 @@ if ((Test-Path $list) -and -not (Test-Path $db)) {
     Say 'To make it again, delete it and run this again.'
     Done 0
 }
-Say 'Reading archive.org''s copy of the level server (2.65 GB over the net; about 15 to 30 minutes).'
+Say 'Reading archive.org''s copy of the level server (2.65 GB over the net; half an hour to 2 hours, it depends on how busy archive.org is).'
 Say 'If it stops, run this again: it goes on where it stopped.'
 Invoke-Python (Join-Path $game 'tools\levels_fetch.py') $db
 if ($LASTEXITCODE -ne 0) { Fail 'reading the level server stopped (the line above says why). Run this again to go on.' }
