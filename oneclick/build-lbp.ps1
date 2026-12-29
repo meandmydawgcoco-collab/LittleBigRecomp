@@ -24,8 +24,8 @@ function Fail([string]$t) {
     if (-not $Yes) { Read-Host 'Press Enter to close' | Out-Null }
     exit 1
 }
-function Get-DiscId([string]$sfo) {
-    # TITLE_ID out of PARAM.SFO: header 0x14 bytes, then 16-byte entries (key, format, length, max, data)
+function Get-DiscId([string]$sfo, [string]$key = 'TITLE_ID') {
+    # TITLE_ID (or another text) out of PARAM.SFO: header 0x14 bytes, then 16-byte entries (key, format, length, max, data)
     if (-not (Test-Path -LiteralPath $sfo)) { return $null }
     # .NET reads relative paths from the folder the script was started in, not PowerShell's: give it the full path
     $b = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $sfo).ProviderPath)
@@ -34,7 +34,7 @@ function Get-DiscId([string]$sfo) {
     for ($i = 0; $i -lt $n; $i++) {
         $e = 0x14 + 16 * $i
         $k = $keys + [BitConverter]::ToUInt16($b, $e); $end = [Array]::IndexOf($b, [byte]0, [int]$k)
-        if ([Text.Encoding]::ASCII.GetString($b, $k, $end - $k) -eq 'TITLE_ID') {
+        if ([Text.Encoding]::ASCII.GetString($b, $k, $end - $k) -eq $key) {
             $v = $data + [BitConverter]::ToUInt32($b, $e + 12); $len = [BitConverter]::ToUInt32($b, $e + 4)
             return [Text.Encoding]::ASCII.GetString($b, $v, $len).TrimEnd([char]0)
         }
@@ -112,6 +112,9 @@ function Get-DiscProblem([string]$d) {
         if (-not (Test-Path -LiteralPath $sfo)) { return "that folder has no PS3_GAME in it. Pick the folder that contains PS3_GAME." }
         $id = Get-DiscId $sfo
         if ($id -and $id -ne 'BCES00141') { return "that disc is $id. The port only works with the European disc (BCES00141) for now." }
+        # there are two European discs with the same number; the first one has another program on it (#12)
+        $version = Get-DiscId $sfo 'VERSION'
+        if ($version -and $version -ne '02.00') { return "that is the European disc, but version $version. The port needs version 02.00, a later print of the same disc: its program is a different one, and the port is made from that." }
     } elseif (-not (Test-Path -LiteralPath $d)) { return 'that file isn''t there.' }
     elseif ((Get-Item -LiteralPath $d).Length -lt 100MB) { return 'that file is far too small to be the disc.' }
     return $null
