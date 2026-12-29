@@ -11,7 +11,7 @@ param(
     [string]$Firmware = '',
     [string]$Disc = '',
     [string]$Eboot = '',
-    [string]$Ref = 'v0.1.28-beta',
+    [string]$Ref = 'v0.1.29-beta',
     [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
@@ -119,6 +119,20 @@ function Get-DiscProblem([string]$d) {
     elseif ((Get-Item -LiteralPath $d).Length -lt 100MB) { return 'that file is far too small to be the disc.' }
     return $null
 }
+function Remove-WrongDisc([string]$disc) {
+    # what is wrong with the disc in the game's folder, or nothing. A wrong one goes, so the next run asks again:
+    # a link is only unlinked (the player's own folder stays), an extracted copy is set aside
+    $why = Get-DiscProblem $disc
+    if (-not $why) { return $null }
+    if ((Get-Item -LiteralPath $disc -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        [IO.Directory]::Delete($disc)
+    } else {
+        $n = 1; while (Test-Path -LiteralPath "$disc.wrong$n") { $n++ }
+        [IO.Directory]::Move($disc, "$disc.wrong$n")
+        $why += " (Its copy is now '$disc.wrong$n': you can delete it.)"
+    }
+    return $why
+}
 function Get-CodeAt([string]$e, [int]$at) {
     # 8 bytes of a file as hex, or '' when it's too short
     $b = New-Object byte[] 8
@@ -194,6 +208,10 @@ if (-not $Yes) {
     Write-Host '  2. that disc''s EBOOT, decrypted (EBOOT.elf)'
     Write-Host '  3. the PS3 firmware, installed in RPCS3 (free: rpcs3.net, then File > Install Firmware)'
     Write-Host ''
+    if (Test-Path (Join-Path $Src 'disc\PS3_GAME')) {
+        $why = Remove-WrongDisc (Join-Path $Src 'disc')
+        if ($why) { Write-Host "  1. The disc from last time can't be used: $why" -ForegroundColor Yellow }
+    }
     if (Test-Path (Join-Path $Src 'disc\PS3_GAME')) { Write-Host '  1. Disc: already there from last time' -ForegroundColor Green }
     else {
         if (-not $Disc) {
@@ -425,10 +443,10 @@ try {
         if (-not (Test-Path 'disc\PS3_GAME')) { Fail 'the disc has no PS3_GAME folder. Is it LittleBigPlanet?' }
     }
     # the port is built from one disc's code (Europe, BCES00141): say so now, not halfway through the build
-    $id = Get-DiscId 'disc\PS3_GAME\PARAM.SFO'
-    if ($id -and $id -ne 'BCES00141') {
-        Fail ("this disc is $id. The port only works with the European disc (BCES00141) for now: the game's code " +
-              'is different on other discs. Asked for in github.com/meandmydawgcoco-collab/LittleBigRecomp/issues')
+    $why = Remove-WrongDisc (Join-Path $Src 'disc')
+    if ($why) {
+        Fail ("this disc can't be used: $why Run this again and pick the right one. Other discs are asked for in " +
+              'github.com/meandmydawgcoco-collab/LittleBigRecomp/issues')
     }
     if (-not (Test-Path 'game\EBOOT.elf')) {
         if (-not $Eboot) { Fail 'no EBOOT.elf was given (-Eboot).' }

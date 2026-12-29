@@ -28,7 +28,7 @@ Download **`LittleBigPlanet-OneClick-Windows.zip`** from the
 and double-click **`Build LittleBigPlanet.exe`**. **Have these three ready**, they are your own and nothing here
 downloads or decrypts them:
 
-- your **LittleBigPlanet disc**, the European one (BCES00141): an `.iso`, or a folder with `PS3_GAME` in it,
+- your **LittleBigPlanet disc**, the European one (BCES00141), **version 02.00**: an `.iso`, or a folder with `PS3_GAME` in it,
 - that disc's **`EBOOT.elf`**: its `EBOOT.BIN`, decrypted (not the one from the 1.30 update),
 - the **PS3 firmware**, installed once in [RPCS3](https://rpcs3.net) (File > Install Firmware).
 
