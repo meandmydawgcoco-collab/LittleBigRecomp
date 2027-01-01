@@ -55,7 +55,8 @@ its 30 fps target. FMOD's runtime-relocated DSP plugins run through the SPU
 interpreter.
 
 **Windows:** runs from the Pod through the story map into levels, at the console's speed, with
-a settings menu. Its Levels page downloads and plays community levels from 2008, one at a time: run
+a settings menu (also for the language of the text and of the voices: Japanese, Korean and
+Traditional Chinese are on the European disc too). Its Levels page downloads and plays community levels from 2008, one at a time: run
 **Get Community Levels.exe** once (beside Play LittleBigPlanet) to get their list ([docs/LEVELS.md](docs/LEVELS.md)). First Steps has been played from start to scoreboard, its prizes and the next
 level's unlocking saved and loaded again; Get a Grip and The Meerkat Kingdom load and play. Most
 later levels, create mode, online play and a second player are untested. What works, what

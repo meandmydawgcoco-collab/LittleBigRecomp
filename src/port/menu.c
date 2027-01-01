@@ -93,6 +93,9 @@ static const int k_size[] = { 75, 100, 150, 200, 300 };
 static const wchar_t* const k_size_names[] = { L"960 x 540", L"1280 x 720 (PS3)", L"1920 x 1080", L"2560 x 1440", L"3840 x 2160" };
 static const int k_filter[] = { 0, 4, 16 };
 static const wchar_t* const k_filter_names[] = { L"PS3", L"Sharp", L"Sharpest" };
+static const int k_text[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 };
+static const wchar_t* const k_text_names[] = { L"Like the PC", L"English", L"English (US)", L"Chinese", L"Danish", L"Dutch", L"Finnish", L"French",
+    L"German", L"Italian", L"Japanese", L"Korean", L"Norwegian", L"Portuguese", L"Spanish", L"Swedish", L"French (Canada)", L"Spanish (Latin America)" };   /* as in texts.c */
 static const row k_display[] = {
     TOGGLE(L"Full screen", LBP_FULLSCREEN, L"Off plays in a window. F11 does the same."),
     CHOICE(L"Frame rate limit", LBP_FPS_LIMIT, k_fps, k_fps_name,
@@ -102,6 +105,7 @@ static const row k_display[] = {
     CHOICE(L"Distant textures", LBP_TEXTURES, k_filter, k_filter_names, L"Keeps surfaces seen at an angle sharp."),
     CHOICE(L"Picture shape", LBP_STRETCH, k_012, k_shape, L"Filling a screen that isn't 16:9 stretches the picture."),
     CHOICE(L"Counter", LBP_SHOW_FPS, k_012, k_counter, L"Shown in the corner while you play."),
+    CHOICE(L"Text language", LBP_TEXT_LANGUAGE, k_text, k_text_names, L"The game's menus and subtitles, from the next start. The voices have their own setting on the Sound page."),
 };
 static const int k_voice[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 };
 static const wchar_t* const k_voice_names[] = { L"The game's own", L"English", L"Chinese", L"Danish", L"Dutch", L"Finnish", L"French", L"German",

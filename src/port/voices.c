@@ -33,6 +33,7 @@ static void voice_instead(char* path, size_t cap)
     static const char NAME[] = "voiceover.fsb";
     const size_t n = strlen(path), len = sizeof NAME - 1;
     const int which = lbp_setting(LBP_VOICE_LANGUAGE);
+    lbp_texts_instead(path, cap);
     if (!which || n <= len || !ends_in(path, NAME)) return;
     size_t dir = n - len;                               /* past "audio/", and past a language the game chose itself */
     if (dir < 6 || strncmp(path + dir - 6, "audio", 5)) {

@@ -1,6 +1,8 @@
 /* The port's own settings: kept in settings.ini, changed while playing. */
 #ifndef LBP_SETTINGS_H
 #define LBP_SETTINGS_H
+#include <stddef.h>
+#include <stdint.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -39,6 +41,7 @@ typedef enum {
     LBP_UNLOCK_ALL,       /* every Popit item in the profile (1.30; unlock.c, on the next start) */
     LBP_PAUSE_IN_MENU,    /* the game waits while the settings menu is open */
     LBP_VOICE_LANGUAGE,   /* 0: the disc's own, else one of the languages in voices.c */
+    LBP_TEXT_LANGUAGE,    /* 0: the console's, else one of the languages in texts.c */
     LBP_SETTING_COUNT
 } lbp_setting_id;
 
@@ -50,6 +53,7 @@ typedef struct { float frame_ms, step_ms, busy_ms, worst_ms; unsigned frames; } 
 extern lbp_frame_stats lbp_stats;
 
 void lbp_voices_install(void);   /* voices.c */
+void lbp_texts_instead(char* path, size_t cap);   /* texts.c */
 
 int  lbp_menu_open(void);              /* the menu has the pad and the keys */
 int  lbp_game_has_focus(void);
